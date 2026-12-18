@@ -1,5 +1,7 @@
 # LocalCAD · geometry and motion
 
+**Built by [OpenAI Codex](https://github.com/codex) under the direction of [@duane123456](https://github.com/duane123456).** Codex wrote the geometry and motion verification software in this edition, built the test suite and ran the CAD comparisons. Duane defined the design goals, reviewed the results and identified mechanical problems that shaped the checks. Qwen generated the design proposals locally.
+
 This is a standalone development snapshot of the geometry and verification layers. It supports testing new assembly logic without a model server, local datasets, or a desktop CAD installation. All lengths use millimetres. Angles use degrees.
 
 ## Quick start
