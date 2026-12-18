@@ -1,4 +1,8 @@
-# LocalCAD · geometry and motion
+# Deus Ex Machina (DEX)
+
+**Mechanical design with local AI**
+
+DEX checks whether parts fit together and move as intended. This repository contains the geometry and motion checks from the project previously called LocalCAD.
 
 **Built by [OpenAI Codex](https://github.com/codex) under the direction of [@duane123456](https://github.com/duane123456).** Codex wrote the geometry and motion verification software in this edition, built the test suite and ran the CAD comparisons. Duane defined the design goals, reviewed the results and identified mechanical problems that shaped the checks. Qwen generated the design proposals locally.
 
