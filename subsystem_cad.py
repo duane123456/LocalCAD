@@ -116,13 +116,18 @@ def verify_motion(d,links,joints):
         if 'travel' not in link:continue
         jid=candidates[0]['id'];tag='drive-'+link['id']
         sweep={'joint':jid,'from':0,'to':link['travel']}
-        proof=probe(d,d/'project/result.sc',sweep,tag);save(d/(tag+'-audit.json'),proof)
+        proof=probe(d,d/'project/result.sc',sweep,tag,return_trip=link['kind']=='slider')
+        save(d/(tag+'-audit.json'),proof)
         require(proof.get('drive_observed'),'Native drive did not move solids through requested range')
         poses=read(d/(tag+'.json'))
         moving={link['id']}
         for child in links:
             if child['parent'] in moving and child['kind']!='seat':moving.add(child['id'])
         intended={name for x in links if x['id'] in moving for name in x['parts']}
+        if link['kind']=='slider':
+            from funcad_evidence import slider_cycle
+            proof['measured_cycle']=slider_cycle(poses,intended,link['axis'],link['travel'])
+            save(d/(tag+'-audit.json'),proof)
         initial=world(poses[0])
         for idx in range(2,9,2):
             changes=movement(poses[0],poses[idx])

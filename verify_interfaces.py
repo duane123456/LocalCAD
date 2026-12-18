@@ -68,6 +68,54 @@ def pose_error(data,link,moving):
             ideal=T@value if key[1] in moving else np.array(value)
             errors.append(np.max(abs(np.asarray(current[key])-ideal)))
     return float(max(errors))
+def pivot_evidence(shapes, joint):
+    """Look for a cylindrical pin and mating wall on two connected solids."""
+    names=[joint['mate'],joint['id']]
+    if any(k not in shapes for k in names):return None
+    axis=np.array(joint['axis'],float);axis/=np.linalg.norm(axis)
+    pivot=np.array(joint['pivot'],float)
+    cyl={k:list(cylinder_faces(shapes[k])) for k in names}
+    fits=[]
+    for a,b in [names,names[::-1]]:
+        for bore in set(c[0] for c in cyl[a]):
+            for pin in set(c[0] for c in cyl[b]):
+                gap=(bore-pin)/2
+                if gap<-.001 or ('gap_mm' in joint and abs(gap-joint['gap_mm'])>.005):continue
+                m=mate_survey(shapes[a],shapes[b],cyl[a],cyl[b],dict(bore=bore,shaft=pin),axis,pivot)
+                if m and m['wall_probes']==16 and m['engagement_mm']>.01:
+                    fits.append(dict(m,pin=b,hole=a,pin_diameter_mm=round(pin,5)))
+    return max(fits,key=lambda v:v['engagement_mm'],default=None)
+
+def preview_pivots(step,manifest):
+    solids=cq.importers.importStep(str(step)).solids().vals()
+    bodies=manifest['bodies']
+    props=[(s,s.Volume(),measured_bounds(s)) for s in solids]
+    errors=[];shapes={};used=set();evidence={}
+    if len(solids)!=len(bodies):
+        errors.append(f'{len(solids)} separate solids for {len(bodies)} parts. Each part must be connected.')
+    for key,b in bodies.items():
+        hits=[i for i,(s,v,bb) in enumerate(props) if abs(v-b['volume_mm3'])<=max(.02,abs(v)*1e-5)
+              and np.max(abs(bb-b['minmax_XYZ_mm']))<.015]
+        if len(hits)!=1 or hits[0] in used or not solids[hits[0]].isValid():
+            errors.append(key+' could not be matched to one valid solid. Check for detached features.')
+        else:
+            used.add(hits[0]);shapes[key]=solids[hits[0]]
+    for j in manifest['pivots']:
+        label=j['mate']+'/'+j['id']
+        m=pivot_evidence(shapes,j)
+        evidence[label]=m
+        if any(k not in shapes for k in (j['mate'],j['id'])):
+            errors.append(label+' unresolved joint. Resolve the disconnected or unmatched component first.')
+            continue
+        from funcad_evidence import surface_pairs,pair_error
+        pairs=surface_pairs(shapes[j['mate']],shapes[j['id']],j)
+        why=pair_error(pairs,j,m)
+        if why:
+            errors.append(f"{label} at {j['pivot']}: {why}")
+            evidence[label]=None
+        else:m['surface_pair_verified']=True
+    return dict(errors=errors,pivots=evidence)
+
 def check_slider(test,k,u,shapes,moving):
     """Probe exported material outside the joint's software limits."""
     gap=u['stop_gap_mm'];axis=np.array(u['axis'],float)
@@ -157,7 +205,14 @@ def check(root,contract,step):
         sweep=last/('drive-'+k+'-sweep.json')
         if not poses.exists() or not sweep.exists():
             test('motion',k+' movement evidence',False);continue
-        error=pose_error(read(poses),u,{names[n] for n in moving if n in names})
+        frames=read(poses)
+        targets={names[n] for n in moving if n in names}
+        if u['kind']=='slider':
+            from funcad_evidence import slider_cycle
+            try:measure=slider_cycle(frames,targets,u['axis'],u['travel'])
+            except (ValueError,KeyError,TypeError) as e:test('motion',k+' completed cycle',False,reason=str(e))
+            else:test('motion',k+' completed cycle',bool(measure),bodies=measure)
+        error=pose_error(frames,u,targets)
         test('motion',k+' quarter poses',error<.001,max_transform_error=round(error,7))
         r=read(sweep)[0];values=[x['value'] for x in r.get('samples',[])]
         test('motion',k+' full sweep',not any(r.get(q) for q in ['error','budget_exceeded','stopped_by']) and r.get('stopped_at') is None and r.get('pairs',0)>0
@@ -176,6 +231,10 @@ def check(root,contract,step):
         geometric_checks_pass=all(t['passed'] for t in tests),engineering_validated=False,
         checks=tests,open_requirements=missing)
 if __name__=='__main__':
+    if sys.argv[1]=='--preview-pivots':
+        step,manifest,out=map(Path,sys.argv[2:])
+        out.write_text(json.dumps(preview_pivots(step,read(manifest)),allow_nan=False),encoding='utf8')
+        sys.exit(0)
     root,contract,step,out=map(Path,sys.argv[1:])
     audit=check(root,contract,step)
     out.write_text(json.dumps(audit,indent=2,allow_nan=False),encoding='utf8')

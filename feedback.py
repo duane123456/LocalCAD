@@ -48,14 +48,14 @@ def assess(poses):
         checks.append(dict(target=target,actual=value,transforms_changed=bool(paths),confirmed=ok,reason=drive.get('reason') if paths else 'No solid changed world placement'))
     return dict(poses=checks,drive_observed=bool(common) and all(q['confirmed'] for q in checks),moving_bodies=sorted(name for _,name in (common or set())),
                 scope='Body motion only. Verify the intended body, axis, clearance and attachment separately.')
-def probe(folder,src,sweep,tag):
+def probe(folder,src,sweep,tag,*,return_trip=False):
     """Drive a temporary in-memory copy. Never write to the source design."""
     if not src.is_file():return {'error':'No saved design to check.'}
     a,b=sweep['from'],sweep['to']
     if a==b or sweep.get('index',0)!=0:return {'error':'Need a nonzero range on the first degree of freedom.'}
     pose=dict(command='component.list',params=dict(compact=True,bodies=True))
     cmds=[pose]
-    for i in range(1,5):
+    for i in ([1,2,3,4,3,2,1,0] if return_trip else range(1,5)):
         cmds.extend([dict(command='joint.drive',params=dict(joint=sweep['joint'],value=a+(b-a)*i/4)),pose])
     script=folder/(tag+'.commands.json')
     report=folder/(tag+'.json')
