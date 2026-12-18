@@ -8,6 +8,16 @@ DEX checks whether parts fit together and move as intended. This repository cont
 
 This is a standalone development snapshot of the geometry and verification layers. It supports testing new assembly logic without a model server, local datasets, or a desktop CAD installation. All lengths use millimetres. Angles use degrees.
 
+## New experiment · single-axis rotary assemblies
+
+In a paired test of 16 unseen briefs the pilot produced **1** successful first-attempt build and the continued adapter produced **12**. With a separate surplus-component filter the scores were 10 and 12. The same adapters both failed the strict 29-case transmission probe. The sample spans four related layouts and does not establish general mechanical design ability.
+
+- [Results, negative findings, hardware and replication notes](EXPERIMENTS.md)
+- [Credits, data provenance and third-party notices](CREDITS.md)
+- [Rotary geometry solver](rotary_fit.py) · [CAD compiler](rotary_cad.py) · [evidence checks](rotary_evidence.py) · [local adapter continuation](adapter_fit.py)
+
+Contributions are especially useful for testing shaft engagement, variable-length station records, and multi-stage motion. A minimal synthetic regression case, expected behaviour and observed failure make a good starting point. Keep private drawings, transcripts, model files and machine configuration out of issues.
+
 ## Quick start
 
 Use Python 3.11 in a virtual environment. From the repository root run
@@ -67,7 +77,7 @@ Fork the repo, create a branch and submit a pull request with a regression test 
 | funcad_evidence.py | Check physical engagement and complete slider cycles |
 | motion_bodies.py, motion_trace.py | Recover world poses and check a planar single-input cycle |
 
-The source is extracted from the desktop research project. The planning agent, UI, history, external stock catalogue, local inference and third-party software are excluded. Stock lookups explicitly fail in this edition. The optional STEP verifier uses CadQuery 2.8.0. The optional SolidCraft bridge requires a locally installed Windows copy and a new private working directory. Neither is needed for the portable tests. The SolidWorks comparison is separate from this snapshot.
+The source is extracted from the desktop research project. The planning agent, UI, history, external stock catalogue, local inference and third-party software are excluded. There is no stock catalogue lookup. The optional rotary builder requires an explicit local STEP file with a matching survey hash. The optional STEP verifier uses CadQuery 2.8.0. The optional SolidCraft bridge requires a locally installed Windows copy and a new private working directory. Neither is needed for the portable tests. The SolidWorks comparison is separate from this snapshot.
 
 The trace validator expects relative 4×4 homogeneous transforms for each body, a fixed ground, a positive Z input and a specified linear output direction. Its sampled stroke is a lower bound when the true extrema fall between frames. See test_motion_trace.py for the input format. Passing a trace does not establish material continuity, load capacity, physical retention, or safe use.
 
