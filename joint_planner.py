@@ -32,6 +32,133 @@ Choose joint rows:
 Use joint types only where needed. Do not duplicate frame constraints. No fabricated or inferred loads."""
 
 
+def worked_examples():
+    """Unrelated complete syntax examples, identical for all briefs."""
+    return [
+        (
+            "Coupled rollers",
+            dict(
+                bodies=[["P", "feed"], ["Q", "idler"]],
+                joints=[["gears", "P", "Q", 0, 0, 45, 0, 30, 30]],
+                drive=["P", "R", 90],
+                output=["Q", "R"],
+            ),
+        ),
+        (
+            "Pivoted angle indicator driven by a sliding probe",
+            dict(
+                bodies=[["Sty", "probe"], ["Arm", "pointer"]],
+                joints=[
+                    ["slide", "G", "Sty", "Y"],
+                    ["rocker", "G", "Arm", 0, 0, -40, 40],
+                    ["slot", "Sty", "Arm", 25, 0, 0],
+                    ["tip", "Arm", 50, 0],
+                ],
+                drive=["Sty", "Y", 8],
+                output=["Arm", "Y"],
+            ),
+        ),
+        (
+            "Parallel swinging links carrying a floating beam",
+            dict(
+                bodies=[["L", "link"], ["R", "link"], ["B", "beam"]],
+                joints=[
+                    ["pin", "G", "L", 0, 0],
+                    ["pin", "G", "R", 55, 0],
+                    ["pin", "L", "B", 12, 32],
+                    ["pin", "R", "B", 67, 32],
+                ],
+                drive=["L", "R", 18],
+                output=["B", "X"],
+            ),
+        ),
+    ]
+
+
+def common_pairs(rows, a, b, goals):
+    """Use a common preferred module when the supplied centre spacing permits."""
+    centres = {
+        next(k for k in row[1:3] if k != "G"): row[3:5]
+        for row in rows
+        if row[0] in ("pin", "rocker") and row[1:3].count("G") == 1
+    }
+    require(
+        a in centres and b in centres, "Selectable gears need two fixed shaft centres"
+    )
+    distance = math.dist(*[[number(x) for x in centres[k]] for k in (a, b)])
+    for module in (5, 4, 3, 2.5, 2, 1.5, 1.25, 1, 0.8, 0.6, 0.5, 0.4, 0.3, 0.25):
+        total = 2 * distance / module
+        if abs(total - round(total)) > 1e-8:
+            continue
+        pairs = []
+        for ratio in goals:
+            x = round(total / (1 + ratio))
+            y = round(total) - x
+            if min(x, y) < 18 or max(x, y) > 180 or y / x != ratio:
+                break
+            pairs.append([x, y])
+        if len(pairs) == len(goals):
+            return pairs
+    # No common pitch fits. Preserve exact motion, report modules individually.
+    return [
+        [p["driver_teeth"], p["driven_teeth"]]
+        for p in (tooth_pairs(["gear"], -1 / g)[0] for g in goals)
+    ]
+
+
+def fit_opening(data, spec, steps):
+    """Find the first bracket on the proposed direction, then fit scale separately."""
+    goal = spec["max_mm"] / spec["min_mm"]
+    original = data["drive"][2]
+    require(data["drive"][1] == "R", "Automatic opening fit needs a rotary drive")
+
+    def measure(magnitude, n):
+        trial = deepcopy(data)
+        trial["drive"][2] = math.copysign(magnitude, original)
+        g = graph(trial)
+        t = trace(g, steps=n)
+        v = aperture(g, t, spec)
+        require(min(v) > 1e-7, "Tip at origin")
+        return max(v) / min(v), trial
+
+    # Increasing range only adds samples to the underlying branch. A failed
+    # interval may still contain a viable shorter stroke before the limit.
+    low = 0.0
+    high = min(180.0, max(90.0, abs(original)))
+    for angle in sorted(
+        set([min(high, abs(original)), high, *[high * k / 12 for k in range(1, 12)]])
+    ):
+        try:
+            ratio, trial = measure(angle, 24)
+        except ValueError:
+            high = angle
+            break
+        if ratio >= goal:
+            high = angle
+            break
+        low = angle
+    else:
+        raise ValueError(
+            "Available drive interval cannot span the required tip diameter ratio"
+        )
+    for i in range(24):
+        mid = (low + high) / 2
+        try:
+            ratio, trial = measure(mid, steps if i >= 9 else 32)
+        except ValueError:
+            high = mid
+            continue
+        if abs(ratio - goal) * spec["min_mm"] < 0.002:
+            ratio, trial = measure(mid, steps)
+            if abs(ratio - goal) * spec["min_mm"] < 0.005:
+                return trial
+        if ratio < goal:
+            low = mid
+        else:
+            high = mid
+    raise ValueError("No closing sweep reaches the requested tip range on this branch")
+
+
 def joint_schema(target=None):
     target = target or {}
 
@@ -142,11 +269,7 @@ def compile_proposal(obj, target):
             type(count) is int and count == len(goals) and 2 <= count <= 8,
             "Mode count must match required reductions",
         )
-        pairs = []
-        for goal in goals:
-            require(number(goal) > 0, "Invalid reduction")
-            pair = tooth_pairs(["gear"], -1 / goal)[0]
-            pairs.append([pair["driver_teeth"], pair["driven_teeth"]])
+        pairs = common_pairs(rows, a, b, goals)
         rows[k] = ["ratios", a, b, *pairs]
     return data
 
@@ -257,6 +380,9 @@ def evaluate(obj, target, steps=180):
         )
     elif len(g["modes"]) != 1:
         raise ValueError("Unrequested switchable modes")
+    if "opening" in target and "input_deg" not in target:
+        data = fit_opening(data, target["opening"], steps)
+        g = graph(data)
     trials = [trace(g, m, steps, pitch=pitch) for m in g["modes"]]
     t = trials[0]
     require(t["travel"] > 0.001, "Stationary output")
@@ -278,6 +404,9 @@ def evaluate(obj, target, steps=180):
             f"Measured reductions {measured}",
         )
         metrics["reductions"] = measured
+        modules = [m["module_mm"] for trace_row in trials for m in trace_row["meshes"]]
+        metrics["modules_mm"] = modules
+        metrics["shared_module"] = bool(modules) and max(modules) - min(modules) < 1e-7
     if "rack_mm" in target:
         require(
             abs(abs(t["values"][-1]) - target["rack_mm"]) < 1e-5, "Rack travel mismatch"
@@ -360,16 +489,31 @@ def run_joint_brief(client, brief, target, root, attempts=4, before_request=None
     root = Path(root)
     root.mkdir(parents=True, exist_ok=False)
     messages = [
-        dict(role="system", content=SYSTEM),
+        dict(
+            role="system",
+            content=SYSTEM
+            + "\nSyntax examples only. Use the requested mechanism and no unrelated parts.\n"
+            + "\n".join(
+                label + " " + json_text(example) for label, example in worked_examples()
+            ),
+        ),
         dict(role="user", content=json_text(dict(brief=brief, targets=target))),
     ]
     with (root / "joint_attempts.jsonl").open("x", encoding="utf8") as log:
         for n in range(attempts):
             if before_request:
                 before_request()
-            raw, finish = client.generate(messages, schema=joint_schema(target))
+            temperature = (0, 0.25, 0.45, 0.6)[n]
+            raw, finish = client.generate(
+                messages, schema=joint_schema(target), temperature=temperature
+            )
             row = dict(
-                attempt=n + 1, brief=brief, target=target, raw=raw, finish=finish
+                attempt=n + 1,
+                brief=brief,
+                target=target,
+                raw=raw,
+                finish=finish,
+                temperature=temperature,
             )
             duplicate = False
             try:

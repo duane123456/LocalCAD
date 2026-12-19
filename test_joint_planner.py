@@ -90,3 +90,36 @@ class PlannerTests(unittest.TestCase):
     def test_no_free_floating_cluster(self):
         with self.assertRaisesRegex(ValueError, "no constraint path"):
             evaluate(data([["pin", "p", "q", 20, 0]]), {})
+
+    def test_generic_examples_and_modules(self):
+        from joint_planner import worked_examples
+
+        for _, design in worked_examples():
+            self.assertGreater(evaluate(design, {}, steps=18)["traces"][0]["travel"], 0)
+        obj = data(
+            [["pin", "G", "p", 0, 0], ["pin", "G", "q", 72, 0], ["speeds", "p", "q", 2]]
+        )
+        report = evaluate(obj, dict(reductions=[2, 3]), steps=16)
+        self.assertTrue(report["metrics"]["shared_module"])
+        self.assertEqual(report["metrics"]["modules_mm"], [2.0, 2.0])
+
+    def test_sweep_and_scale(self):
+        obj = data(
+            [
+                ["pin", "G", "p", 0, 0],
+                ["pin", "G", "q", 30, 0],
+                ["slot", "q", "p", 10, 0, 0],
+                ["tip", "q", 5, 0],
+                ["pattern", "q", 3],
+            ],
+            60,
+        )
+        obj["bodies"][1][1] = "blade"
+        target = dict(opening=dict(count=3, min_mm=10, max_mm=30))
+        report = evaluate(obj, target, steps=48)
+        self.assertEqual(obj["drive"][2], 60)
+        self.assertLess(report["compiled"]["drive"][2], 60)
+        self.assertAlmostEqual(report["metrics"]["tip_diameters_mm"][1], 30, delta=0.01)
+        self.assertFalse(report["metrics"]["clear_aperture_verified"])
+        with self.assertRaises(ValueError):
+            evaluate(obj, dict(target, input_deg=60), steps=48)

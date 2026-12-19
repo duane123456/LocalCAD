@@ -93,6 +93,10 @@ The first argument supplies the brief. The second is the independent numerical c
 
 The planner can request `["speeds",A,B,count]` between pivoted shafts and leave tooth counts to the ratio solver. `["pattern",A,count]` repeats one pivoted member and its pin, slot and tip data around the origin. Both preserve the original proposal separately. The planner can resize free sketches for measured travel. Its decoder requests nonzero whole-unit sweeps unless a rotation magnitude is supplied. The solver accepts fractional values independently and rejects zero even if a server ignores schema bounds.
 
+All briefs receive the same three synthetic syntax examples from other mechanisms. Retry temperatures rise from 0 to 0.25, 0.45 and 0.6. Selectable pairs search a preferred list of common modules at the supplied spacing before falling back to individually sized pairs. Check the reported module values. Exact rack travel can imply a non-stock module.
+
+For an opening with no locked input angle, the solver searches for a feasible rotary excursion in the supplied direction and then scales the layout. The ratio search uses sampled tip diameters. It may stop at the first unclosable interval. Failure does not prove that no other branch works. Supplying `input_deg` disables the search.
+
 Each brief gets up to four attempts. Repeating an identical rejected proposal stops retries early. Inspect `joint_attempts.jsonl` locally. Only a passing numerical screen writes `motion.json`. An output reversal is insufficient evidence of a mechanical lock. Tip radii cannot establish a clear aperture. No mixed-joint result counts as a native build, physics pass or verified training example.
 
 The existing [inter-pose regression suite](test_interpose_collision.py) covers the plate and pin screen. The mixed solver has no equivalent continuous clearance guarantee.

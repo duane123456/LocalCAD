@@ -155,7 +155,7 @@ class LocalCADOrchestrator:
         self.key = api_key or os.getenv("LOCALCAD_LLM_API_KEY", "local")
         self.worker_url = os.getenv("LOCALCAD_WORKER_URL") if worker_url is None else worker_url
 
-    def generate(self, messages, *, schema=None):
+    def generate(self, messages, *, schema=None, temperature=0):
         if schema is None:
             schema = design_schema()
         if self.topology:
@@ -165,7 +165,7 @@ class LocalCADOrchestrator:
         body = dict(
             model=self.model,
             messages=messages,
-            temperature=0,
+            temperature=temperature,
             max_tokens=2048,
             chat_template_kwargs={"enable_thinking": False},
             response_format={
