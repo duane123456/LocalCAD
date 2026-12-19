@@ -56,6 +56,23 @@ Replace 30 with the required travel in millimetres for a single guided output. O
 
 A successful run writes `verified-motion.json` after reopening the CAD document, checking all pairs every 2°, measuring STEP pivots and guide faces, and comparing 61 CAD poses with two PyChrono simulations. The default rigid-body test assumes 2700 kg/m³, 30 rpm and 20 N·s/m viscous resistance. It uses ideal joints. It cannot establish continuous collision clearance, friction, strength, retention or safe operation.
 
+## Mixed planar joints
+
+The [mixed-joint solver](joint_motion.py) accepts a rest sketch with a fixed frame `G`. See [executable examples](test_joint_motion.py). Call `graph(proposal)`, then `trace(g, mode=mode)` for **every** entry in `g["modes"]`. The default is 181 samples per commanded interval. Poses are per-body XY translations and rotations in degrees relative to the original world sketch.
+
+| Joint record | Constraint |
+| --- | --- |
+| `["pin", A, B, x, y]` | Coincident pivot at the rest point |
+| `["rocker", A, B, x, y, low, high]` | Pin with limits on B's rotation relative to A from rest |
+| `["slide", A, B, "X"]` | B translates along A's X or Y axis |
+| `["slot", A, B, x, y, angle, low, high]` | A's pin travels along a straight slot in B. Signed distances bound the pin centre. Omit both bounds to measure required travel |
+| `["mesh", A, B, teethA, teethB, mode]` | External gearing between fixed centres. Omit mode for permanent engagement |
+| `["ratios", A, B, [a,b], [c,d]]` | Two or more mutually exclusive tooth pairs between the same pivoted shafts |
+| `["rack", A, B, teeth, "+Y"]` | B slides tangent to wheel A on the named side. Supply pitch radius in mm via `trace(..., pitch=...)`. Default module is 1 mm |
+| `["tip", A, x, y]` | Material point used for output displacement |
+
+Compound `gears` and `gearrack` include the frame pivots and guide. Consistent redundant equations are allowed. A rank deficiency with the input held reports the affected bodies. Incompatible equations, branch jumps and limit overruns reject the sampled motion. A kinematic screen cannot establish continuous clearance, tooth contact, actual selection hardware, locking force or strength. It does not issue the native planar verifier's receipt.
+
 ## Local design and repair
 
 Use a local OpenAI-compatible server with a model or adapter alias that supports JSON Schema. Set `LOCALCAD_LLM_BASE_URL` to its loopback origin or v1 URL, `LOCALCAD_LLM_MODEL` to the served alias and `LOCALCAD_LLM_API_KEY` if required. Defaults are loopback port 8080, alias `qwen-cad-lora` and key `local`. The server loads the adapter. DEX does not download weights or start training.
