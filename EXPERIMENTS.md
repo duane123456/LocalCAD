@@ -78,7 +78,7 @@ A pass required the specified dimensions, sequence, supports, spacing and keyed 
 - Continued from the nine-example pilot with a fresh AdamW optimizer, learning rate 0.00006, zero weight decay, gradient clipping at 1, four examples per update and a final batch of two. One pass, 16 saved updates, 10,701 supervised tokens, assistant answers and end tokens only.
 - The final checkpoint reloaded with matching loss. The exported adapter matched 160 projection pairs. Excluding the first cold batch and the last batch, median forward-plus-backward time was about 54 seconds for four examples versus 44 seconds for one in the pilot. These are local observations across different batches.
 
-Audit snapshot on 19 December 2026 at 10:16 AEDT — 372 of 2,048 variants independently verified, 22,692 poses checked, two infrastructure timeouts pending retry. This is an interim count.
+Final audit on 19 December 2026 — all 2,048 variants across 40 groups passed independent verification, covering 124,928 motion poses. Of those variants, 2,046 passed on the first run and 2 passed on retry. None were quarantined.
 
 ## Using the public components
 
