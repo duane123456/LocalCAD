@@ -43,7 +43,16 @@ def tooth_pairs(kinds, speed_ratio, minimum=18, maximum=80):
     rows = serial_transfer(kinds)
     if len(rows) > 2 or rows[-1][-1] != "deg":
         raise ValueError("Only one or two rotary stages supported")
-    target = Fraction(str(speed_ratio))
+    try:
+        target = Fraction(str(speed_ratio))
+    except (ValueError, ZeroDivisionError) as exc:
+        raise ValueError("Expected a finite signed ratio") from exc
+    if isinstance(speed_ratio, float):
+        # No achievable denominator exceeds the product of the driven counts.
+        # Require the recovered rational to round back to the supplied float.
+        rational = target.limit_denominator(maximum ** len(rows))
+        if float(rational) == speed_ratio:
+            target = rational
     for r in rows:
         target *= r[2]
     if target <= 0:

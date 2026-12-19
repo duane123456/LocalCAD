@@ -53,6 +53,9 @@ def _matches(v, field):
     if "anyOf" in field:
         return any(_matches(v, f) for f in field["anyOf"])
     kind = field["type"]
+    if kind == "object":
+        return (isinstance(v, dict) and set(v) == set(field["required"])
+                and all(_matches(v[k], spec) for k, spec in field["properties"].items()))
     if kind == "null":
         return v is None
     if kind == "integer":

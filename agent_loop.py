@@ -28,12 +28,17 @@ SYSTEM = (
 )
 
 
-def prompt_messages(brief, stroke=None):
+def prompt_messages(brief, stroke=None, *, topology=False):
+    system = SYSTEM
+    if topology:
+        from linkage_solver import TOPOLOGY_PROMPT
+
+        system = TOPOLOGY_PROMPT
     spec = {"brief": brief}
     if stroke is not None:
         spec["required_stroke_mm"] = stroke
     return [
-        {"role": "system", "content": SYSTEM},
+        {"role": "system", "content": system},
         {"role": "user", "content": json.dumps(spec, ensure_ascii=False, separators=(",", ":"))},
     ]
 
@@ -209,13 +214,12 @@ class LocalCADOrchestrator:
             bounds = windows(fit_profile)
         root = Path(out_dir).resolve()
         root.mkdir(parents=True, exist_ok=True)
-        messages = prompt_messages(brief, stroke)
+        messages = prompt_messages(brief, stroke, topology=self.topology)
         if self.topology:
-            from linkage_solver import TOPOLOGY_PROMPT, dimension_linkage
+            from linkage_solver import dimension_linkage
 
             if stroke is None:
                 raise ValueError("Topology mode requires a stroke")
-            messages[0]["content"] = TOPOLOGY_PROMPT
         if fit_profile is not None and not self.topology:
             for k, (lo, hi, _) in bounds.items():
                 label = "pin radial" if k == "pin" else "slider per-side"
@@ -229,6 +233,7 @@ class LocalCADOrchestrator:
                     json_text(candidate)
                 except (ValueError, TypeError, RecursionError):
                     candidate = None
+                proposal = candidate
                 fit_error = None
                 if self.topology and candidate is not None and finish == "stop":
                     try:
@@ -254,6 +259,9 @@ class LocalCADOrchestrator:
                     prompt=brief,
                     stroke=stroke,
                     raw_json=raw,
+                    proposal_mode="topology" if self.topology else "plates",
+                    proposal=proposal,
+                    initial_messages=messages[:2],
                     candidate=candidate,
                     stage=stage,
                     tier1_passed=passed,

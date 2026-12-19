@@ -92,13 +92,13 @@ python dataset_builder.py runs --out derived --eval-fraction 0.2
 python rotary_diagnostics.py cases.json diagnostics --minimize
 ```
 
-The builder re-screens trajectories. Historical runs require a parent `job.json` with a brief, matching `design.json`, STEP and a motion receipt. SFT records carry the messages and answer fields used by `adapter_fit.encode_examples`. DPO pairs use later progress within a trajectory or a smaller verified design for the same brief. Cost uses a component count and a swept-footprint estimate. Rounding for identity never changes the verified answer. Split by the emitted `split` field before training. No training occurs here.
+The builder re-screens trajectories. Historical runs require a parent `job.json` with a brief, matching `design.json`, STEP and a motion receipt. SFT records carry the messages and answer fields used by `adapter_fit.encode_examples`. Trajectories store `proposal_mode`, the initial messages, the model proposal and the compiled candidate separately. SFT and DPO targets use the original topology with its topology prompt, scoring the compiled geometry. Repairs are distilled against the initial brief. Plate and topology responses are never paired. Legacy topology records require replay from the original response and an exact match to the logged design for verification. Rebuild older exports from the original logs before training. DPO pairs use later progress within a trajectory or a smaller verified design for the same brief. Cost uses a component count and a swept-footprint estimate. Rounding for identity never changes the verified answer. Split by the emitted `split` field before training. No training occurs here.
 
 `compute_cad_reward` returns a score, stage and diagnostics. Use explicit stroke instructions in mm. This is a mechanical verifier, not a semantic judge of arbitrary brief requirements. Unavailable native dependencies are infrastructure failures.
 
 The rotary CLI reads a JSON array. Each case may contain a DEX `proposal` and inline `stock`, `stations` with id/start/end and optional fit measurements, or a `probe` with stage kinds and independent numeric samples alongside candidate `stages`. See [test cases](test_rotary_diagnostics.py). Only supplied evidence can be checked. A numerical transfer pass says nothing about physical binding. The minimizer preserves the first stage and error code. Its output may still contain original geometry, so create a synthetic equivalent before sharing.
 
-[transmission_solver.py](transmission_solver.py) compiles an already selected serial path. The optional tooth search supports one or two rotary stages and an exact signed speed ratio. It does not verify gear strength or shared centre distance.
+[transmission_solver.py](transmission_solver.py) compiles an already selected serial path. The optional tooth search supports one or two rotary stages and an exact signed speed ratio. Use fractions such as `"1/12"` for exact input. A float such as `1/12` is recovered only if a bounded rational rounds back to that same float. It does not verify gear strength or shared centre distance.
 
 ## Help wanted
 

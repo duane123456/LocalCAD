@@ -10,9 +10,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from agent_loop import prompt_messages, run_local, valid_motion, valid_stroke
+from linkage_solver import TOPOLOGY_SCHEMA, dimension_linkage
 from planar_fit import resolve_plates
 from planar_tool import screen_candidate
-from schemas import normalized
+from schemas import _matches, normalized
 
 LEVELS = (
     "invalid",
@@ -186,6 +187,36 @@ def _events(roots):
                 continue
 
 
+def training_target(event, design, brief, stroke):
+    """Keep the model's contract distinct from geometry compiled for scoring."""
+    raw = event.get("raw_json")
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            raw = None
+    answer = event.get("proposal", raw)
+    if "proposal" in event and "raw_json" in event and answer != raw:
+        raise ValueError("Logged answer disagrees with source")
+    # Old trajectories stored the topology only in raw_json.
+    graph = isinstance(answer, dict) and ("pivots" in answer or "guides" in answer)
+    mode = event.get("proposal_mode", "topology" if graph else "plates")
+    if mode not in ("plates", "topology") or graph and mode == "plates":
+        raise ValueError("Inconsistent proposal mode")
+    messages = prompt_messages(brief, stroke, topology=mode == "topology")
+    if event.get("initial_messages", messages) != messages:
+        raise ValueError("Unknown prompt contract")
+    if mode == "topology":
+        if not _matches(answer, TOPOLOGY_SCHEMA):
+            raise ValueError("Invalid topology response")
+        if design is not None:
+            compiled = dimension_linkage(answer, stroke)
+            if compiled != design:
+                raise ValueError("Topology does not recreate the logged design")
+        return mode, messages, answer
+    return mode, messages, design
+
+
 def build_dataset(roots, out_dir, eval_fraction=0.2):
     if not 0 <= eval_fraction <= 1:
         raise ValueError("Invalid evaluation fraction")
@@ -221,8 +252,9 @@ def build_dataset(roots, out_dir, eval_fraction=0.2):
             stage, diag = screen_candidate(obj, stroke, brief)
             if stage != "invalid":
                 obj = normalized(obj)
-            geo = digest(canonical(obj))
-        except (TypeError, ValueError, RecursionError):
+            mode, messages, answer = training_target(r, obj, brief, stroke)
+            geo = digest(canonical(obj if obj is not None else answer))
+        except (TypeError, ValueError, RecursionError, KeyError, IndexError, ArithmeticError):
             skipped += 1
             continue
         file = r.get("verified_motion_path")
@@ -247,7 +279,10 @@ def build_dataset(roots, out_dir, eval_fraction=0.2):
                 stroke=stroke,
                 log=log,
                 split=split_for(brief, eval_fraction),
-                key=(brief_hash(brief), stroke),
+                key=(brief_hash(brief), stroke, mode),
+                mode=mode,
+                messages=messages,
+                answer=answer,
                 obj=obj,
                 geo=geo,
                 level=LEVELS.index(stage),
@@ -265,7 +300,7 @@ def build_dataset(roots, out_dir, eval_fraction=0.2):
     sft = {}
 
     def prefer(good, bad, reason):
-        if good["geo"] == bad["geo"] or not bad["obj"]:
+        if good["geo"] == bad["geo"] or not bad["answer"] or good["answer"] == bad["answer"]:
             return
         key = (good["key"], good["geo"], bad["geo"])
         meta = dict(
@@ -281,8 +316,10 @@ def build_dataset(roots, out_dir, eval_fraction=0.2):
                 prompt=good["brief"],
                 stroke=good["stroke"],
                 split=good["split"],
-                chosen=good["obj"],
-                rejected=bad["obj"],
+                proposal_mode=good["mode"],
+                messages=good["messages"],
+                chosen=good["answer"],
+                rejected=bad["answer"],
                 metadata=meta,
             ),
         )
@@ -299,14 +336,16 @@ def build_dataset(roots, out_dir, eval_fraction=0.2):
         history.append(r)
         if r["stage"] == LEVELS[-1] and not r["failed"]:
             winners[r["key"]][r["geo"]] = r
+            sample_id = digest(r["mode"] + ":" + r["geo"])
             sft.setdefault(
-                r["geo"],
+                sample_id,
                 dict(
-                    id=r["geo"],
+                    id=sample_id,
+                    proposal_mode=r["mode"],
                     split=r["split"],
                     brief_hash=r["key"][0],
-                    messages=prompt_messages(r["brief"], r["stroke"]),
-                    answer=r["obj"],
+                    messages=r["messages"],
+                    answer=r["answer"],
                 ),
             )
     for group in winners.values():

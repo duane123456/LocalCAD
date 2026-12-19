@@ -124,3 +124,7 @@ The portable diagnostic replay reproduced the earlier serial counts of 0, 1 and 
 ## Local clearance trial
 
 A fresh local Qwen topology for 28 mm vertical travel passed on the first proposal after solver dimensioning. The [synthetic tolerance profile](example_fits.json) excludes the previous 0.25 mm pin and 0.30 mm guide defaults. DEX selected 0.32 mm radial and 0.40 mm per side, giving calculated local ranges of 0.18–0.46 mm and 0.17–0.63 mm respectively. STEP inspection measured all three nominal radial gaps at 0.32 mm. The two ideal-joint simulations returned strokes of 28.00027 and 28.00007 mm. This is one more crank-slider example. No parts were manufactured or tested under load.
+
+## Training export correction
+
+An earlier trial export of a verified topology run paired compiled plate dimensions with a plate prompt. That was the solver's output. Replaying the local 26 mm proposal reproduced the original CAD input and recovered the exact topology answer for training. The correction changes no CAD score and involved no training. Synthetic regressions also cover recovery of a failed topology followed by a successful one and rejection of a swapped topology.
