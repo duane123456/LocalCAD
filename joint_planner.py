@@ -1,0 +1,433 @@
+"""Constrained local planning and numerical motion checks for mixed planar joints."""
+
+import argparse
+import json
+import math
+from copy import deepcopy
+from pathlib import Path
+
+import numpy as np
+
+from joint_motion import graph, number, require, rotation, trace
+from transmission_solver import tooth_pairs
+
+
+def json_text(obj):
+    return json.dumps(obj, allow_nan=False, separators=(",", ":"))
+
+
+SYSTEM = """Choose the bodies, connections and rest sketch for a single-input planar mechanism. Return JSON. No previous design is supplied. Use a single body ID per distinct rigid motion. Fixed frame G is implicit. bodies contains [ID,role] pairs. Every moving body needs a constraint path to G. Each has XY translation and rotation, pin/slide constrain 2 and slot/gear contact 1. One free motion before actuation. No coincident lever arms. Sketch XY in mm, angles in degrees. All joints share this rest sketch. DEX may rescale free dimensions to specified motion.
+drive=[body,R/X/Y,signed NONZERO sweep from rest]. Use R for rotation. Set the total change, never the start angle. One whole revolution is 360 degrees. For an unspecified sweep choose a nonzero test excursion. output=[different body,R/X/Y] measures rotation or material point displacement.
+Choose joint rows:
+[pin,A,B,x,y] shared pivot.
+[rocker,A,B,x,y,low,high] pivot with limits on B angle relative to A from rest. Signed limits include zero.
+[slide,A,B,X/Y] B translates in A's local axis without relative rotation.
+[slot,A,B,x,y,angle] pin on A runs in a slot on B through (x,y) along angle from X. Add signed low,high travel bounds when fixed. Distinct from a slide: relative rotation is free.
+[tip,A,x,y] tracked material point; otherwise first pivot. For an opening give each blade role blade and a tip on its inner edge. Opening centre is (0,0).
+[pattern,A,count] copy A, its joints and tip in a circular pattern about origin. Count includes A. Other endpoints shared, do not list copies.
+[gearrack,wheel,bar,x,y,teeth,+Y/-Y/+X/-X] includes frame pivot and tangent linear guide. Side is contact position relative to wheel. No extra pins or slides. Pitch fitted to travel.
+[gears,A,B,x1,y1,x2,y2,teethA,teethB] includes both frame pivots and external mesh.
+[mesh,A,B,teethA,teethB] only gear relation between already pivoted shafts.
+[speeds,A,B,count] switchable external gear pairs on two already pivoted shafts, sizes from reduction targets. No other mesh required between them.
+Use joint types only where needed. Do not duplicate frame constraints. No fabricated or inferred loads."""
+
+
+def joint_schema(target=None):
+    target = target or {}
+
+    def enum(*values):
+        return dict(type="string", enum=list(values))
+
+    def row(*fields):
+        return dict(
+            type="array",
+            prefixItems=list(fields),
+            minItems=len(fields),
+            maxItems=len(fields),
+        )
+
+    def many(item, count):
+        return dict(type="array", items=item, minItems=1, maxItems=count)
+
+    name = dict(type="string", pattern="^[A-Za-z][A-Za-z0-9]{0,10}$")
+    n = {"type": "number"}
+    i = {"type": "integer"}
+    axis = enum("X", "Y", "R")
+    rules = [
+        ("pin", name, n, n),
+        ("rocker", name, n, n, n, n),
+        ("slide", name, enum("X", "Y")),
+        ("slot", name, n, n, n),
+        ("slot", name, n, n, n, n, n),
+        ("tip", n, n),
+        ("pattern", i),
+        ("gearrack", name, n, n, i, enum("+X", "-X", "+Y", "-Y")),
+        ("gears", name, n, n, n, n, i, i),
+        ("mesh", name, i, i),
+        ("speeds", name, i),
+    ]
+    choices = [row(enum(kind), name, *params) for kind, *params in rules]
+    # Numerical solver accepts fractions. Limit free model commands to signed
+    # whole units during sampling so zero is excluded by the decoder.
+    span = {
+        "anyOf": [
+            dict(type="integer", minimum=1, maximum=720),
+            dict(type="integer", minimum=-720, maximum=-1),
+        ]
+    }
+    drive_axis = axis
+    if "input_deg" in target:
+        required = target["input_deg"]
+        span = {"enum": [required, -required]}
+        drive_axis = enum("R")
+    props = dict(
+        bodies=many(row(name, dict(type="string", maxLength=42)), 16),
+        joints=many(dict(anyOf=choices), 36),
+        drive=row(name, drive_axis, span),
+        output=row(name, axis),
+    )
+    return dict(
+        type="object",
+        properties=props,
+        required=list(props),
+        additionalProperties=False,
+    )
+
+
+def compile_proposal(obj, target):
+    """Expand only requested repetitions and gear stages. Preserve the proposal."""
+    data = deepcopy(obj)
+    rows = data["joints"]
+    require(
+        not any(p[0].lower() == "g" for p in data["bodies"] if isinstance(p[0], str)),
+        "G is already the frame. Omit it from bodies and keep frame connections in joints.",
+    )
+    patterns = [r for r in rows if r[0] == "pattern"]
+    require(len(patterns) <= 1, "Use at most one pattern")
+    if patterns:
+        _, body, count = patterns[0]
+        require(type(count) is int and 2 <= count <= 16, "Invalid pattern count")
+        role = dict(data["bodies"]).get(body)
+        require(role is not None, "Pattern body missing")
+        require(
+            len(data["bodies"]) + count - 1 <= 24,
+            "Pattern exceeds 24 moving bodies. Declare the seed once, omit the copies.",
+        )
+        rows.remove(patterns[0])
+        members = [r for r in rows if body == r[1] or (r[0] != "tip" and body == r[2])]
+        for k in range(1, count):
+            angle = 360 * k / count
+            copy_id = body + "_" + str(k)
+            data["bodies"].append([copy_id, role])
+            for r in members:
+                require(
+                    r[0] in ("tip", "pin", "rocker", "slot"),
+                    "Pattern supports pivots, slots and tips",
+                )
+                q = [copy_id if x == body else x for x in r]
+                q[0] = r[0]
+                j = 2 if r[0] == "tip" else 3
+                q[j : j + 2] = (
+                    rotation(angle) @ np.array([number(x) for x in r[j : j + 2]])
+                ).tolist()
+                if q[0] == "slot":
+                    q[5] = number(q[5]) + angle
+                rows.append(q)
+    for k, row in enumerate(rows):
+        if row[0] != "speeds":
+            continue
+        _, a, b, count = row
+        goals = target.get("reductions", [])
+        require(
+            type(count) is int and count == len(goals) and 2 <= count <= 8,
+            "Mode count must match required reductions",
+        )
+        pairs = []
+        for goal in goals:
+            require(number(goal) > 0, "Invalid reduction")
+            pair = tooth_pairs(["gear"], -1 / goal)[0]
+            pairs.append([pair["driver_teeth"], pair["driven_teeth"]])
+        rows[k] = ["ratios", a, b, *pairs]
+    return data
+
+
+def point_path(g, t, key, p):
+    pose = np.array(t["poses"])[:, t["ids"].index(key)]
+    return np.array(
+        [xy[:2] + rotation(xy[2]) @ np.array(p) * t["scale"] for xy in pose]
+    )
+
+
+def aperture(g, t, spec):
+    blades = [k for k, v in g["names"].items() if "blade" in v.lower()]
+    require(
+        len(blades) >= spec["count"] and all(k in g["tips"] for k in blades),
+        "Missing blades or edge tips",
+    )
+    radii = np.array(
+        [np.linalg.norm(point_path(g, t, k, g["tips"][k]), axis=1) for k in blades]
+    )
+    require(np.min(np.ptp(radii, axis=1)) > 0.01, "Some tips do not move radially")
+    return 2 * np.min(radii, axis=0)
+
+
+def crossed(g, t):
+    # At a shared pivot each of the two links must extend on both sides.
+    def ends(k, c):
+        vectors = []
+        for r in g["links"]:
+            if r[0] in ("pin", "slot") and k in r[1:3]:
+                v = np.array(r[3:5]) - c
+                if np.linalg.norm(v) > 1e-6:
+                    vectors.append(v / np.linalg.norm(v))
+        return [v for v in vectors if any(v @ w < -0.98 for w in vectors)]
+
+    for typ, a, b, *p in g["links"]:
+        if typ != "pin" or "G" in (a, b):
+            continue
+        c = np.array(p)
+        angles = np.array(t["poses"])[:, :, 2]
+        if np.ptp(angles[:, t["ids"].index(a)] - angles[:, t["ids"].index(b)]) < 0.01:
+            continue
+        if any(abs(v @ w) < 0.999 for v in ends(a, c) for w in ends(b, c)):
+            return True
+    return False
+
+
+def validate_target(target):
+    require(isinstance(target, dict), "Provide a motion target object")
+    fields = {"reductions", "rack_mm", "rise_mm", "reversal_mm", "opening"}
+    require(
+        set(target) <= fields | {"input_deg", "crossed"}
+        and len(fields & target.keys()) <= 1,
+        "Specify one supported output objective",
+    )
+    for k in ("input_deg", "rack_mm", "rise_mm", "reversal_mm"):
+        if k in target:
+            require(number(target[k]) > 0, "Target magnitude must be positive")
+    if "input_deg" in target:
+        require(target["input_deg"] <= 720, "Input exceeds 720 degrees")
+    if "crossed" in target:
+        require(type(target["crossed"]) is bool, "Use a Boolean for crossed")
+    if "reductions" in target:
+        r = target["reductions"]
+        require(
+            isinstance(r, list)
+            and 1 <= len(r) <= 8
+            and all(number(v) > 0 for v in r)
+            and len(set(r)) == len(r),
+            "Expected distinct positive reductions",
+        )
+    if "opening" in target:
+        s = target["opening"]
+        require(
+            isinstance(s, dict)
+            and set(s) == {"count", "min_mm", "max_mm"}
+            and type(s["count"]) is int
+            and 1 <= s["count"] <= 24
+            and 0 < number(s["min_mm"]) < number(s["max_mm"]),
+            "Invalid opening dimensions",
+        )
+
+
+def evaluate(obj, target, steps=180):
+    validate_target(target)
+    data = compile_proposal(obj, target)
+    g = graph(data)
+    drive, kind, span = g["drive"]
+    out, axis = g["out"]
+    require(drive != out, "Use distinct input and output bodies")
+    if "input_deg" in target:
+        require(
+            kind == "R" and abs(span) == target["input_deg"], "Wrong input rotation"
+        )
+    pitch = None
+    if "rack_mm" in target:
+        require(
+            kind == "R"
+            and axis in ("X", "Y")
+            and any(r[:3] == ["rack", drive, out] for r in g["links"]),
+            "Need a rotary input and guided rack output",
+        )
+        pitch = number(target["rack_mm"]) / abs(math.radians(span))
+    if "reductions" in target:
+        require(
+            kind == axis == "R" and len(g["modes"]) == len(target["reductions"]),
+            "Need the requested modes sharing rotary input and output",
+        )
+    elif len(g["modes"]) != 1:
+        raise ValueError("Unrequested switchable modes")
+    trials = [trace(g, m, steps, pitch=pitch) for m in g["modes"]]
+    t = trials[0]
+    require(t["travel"] > 0.001, "Stationary output")
+    metrics = {}
+    if "reductions" in target:
+        measured = []
+        for result in trials:
+            v = np.array(result["values"])
+            require(
+                abs(v[-1]) > 0.001
+                and np.max(abs(v - np.linspace(0, v[-1], len(v)))) < 1e-5,
+                "Output is not a constant ratio",
+            )
+            measured.append(abs(span / v[-1]))
+        require(
+            np.allclose(
+                sorted(measured), sorted(target["reductions"]), atol=1e-6, rtol=0
+            ),
+            f"Measured reductions {measured}",
+        )
+        metrics["reductions"] = measured
+    if "rack_mm" in target:
+        require(
+            abs(abs(t["values"][-1]) - target["rack_mm"]) < 1e-5, "Rack travel mismatch"
+        )
+        metrics.update(pitch_radius_mm=pitch, travel_mm=t["travel"])
+    if target.get("crossed"):
+        require(
+            crossed(g, t),
+            "No moving crossed links spanning a shared intermediate pivot",
+        )
+    scale = 1.0
+    if "rise_mm" in target:
+        require(axis == "Y" and t["values"][-1] > 0, "Output must rise")
+        require(
+            max(abs(v[t["ids"].index(out)][2]) for v in t["poses"]) < 1e-4,
+            "Output must stay level",
+        )
+        scale = number(target["rise_mm"]) / t["values"][-1]
+    if "reversal_mm" in target:
+        require(
+            axis != "R" and out in g["tips"],
+            "Identify a material tip and its linear output axis",
+        )
+        scale = max(1.0, number(target["reversal_mm"]) / t["travel"])
+    if "opening" in target:
+        diam = aperture(g, t, target["opening"])
+        require(min(diam) > 0, "Tip at centre")
+        scale = target["opening"]["min_mm"] / float(min(diam))
+    require(0 < scale <= 1000, "Invalid travel scale")
+    if scale != 1:
+        require(
+            not any(r[0] in ("rack", "mesh") for r in g["links"]),
+            "Cannot rescale mixed fixed pitch geometry",
+        )
+        t = trace(g, steps=steps, scale=scale)
+        trials = [t]
+    if "rise_mm" in target:
+        require(
+            abs(t["values"][-1] - target["rise_mm"]) < 0.01
+            and min(np.diff(t["values"])) >= -1e-5,
+            "Rise target failed",
+        )
+        metrics["rise_mm"] = t["values"][-1]
+    if "reversal_mm" in target:
+        v = t["values"]
+        reversal = max(max(v) - max(0, v[-1]), min(0, v[-1]) - min(v))
+        require(
+            t["travel"] >= target["reversal_mm"] - 1e-5 and reversal > 0.01,
+            "Tip must reverse before the input travel ends",
+        )
+        metrics.update(
+            travel_mm=t["travel"], reversal_mm=reversal, locking_verified=False
+        )
+    if "opening" in target:
+        diam = aperture(g, t, target["opening"])
+        require(
+            abs(min(diam) - target["opening"]["min_mm"]) < 0.01
+            and abs(max(diam) - target["opening"]["max_mm"]) < 0.01,
+            f"Tip diameter spans {min(diam):.3f} to {max(diam):.3f} mm",
+        )
+        metrics.update(
+            tip_diameters_mm=[float(min(diam)), float(max(diam))],
+            clear_aperture_verified=False,
+        )
+    return dict(
+        compiled=data,
+        traces=trials,
+        metrics=metrics,
+        stage="sampled_kinematics",
+        native_verified=False,
+    )
+
+
+def run_joint_brief(client, brief, target, root, attempts=4, before_request=None):
+    """Start with an empty conversation. Keep this journal outside plate training data."""
+    require(not client.topology, "Use the mixed joint schema alone")
+    require(type(attempts) is int and 1 <= attempts <= 4, "Use one to four attempts")
+    validate_target(target)
+    seen = set()
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=False)
+    messages = [
+        dict(role="system", content=SYSTEM),
+        dict(role="user", content=json_text(dict(brief=brief, targets=target))),
+    ]
+    with (root / "joint_attempts.jsonl").open("x", encoding="utf8") as log:
+        for n in range(attempts):
+            if before_request:
+                before_request()
+            raw, finish = client.generate(messages, schema=joint_schema(target))
+            row = dict(
+                attempt=n + 1, brief=brief, target=target, raw=raw, finish=finish
+            )
+            duplicate = False
+            try:
+                require(finish == "stop", "Incomplete reply")
+                obj = json.loads(raw)
+                signature = json.dumps(obj, sort_keys=True, allow_nan=False)
+                duplicate = signature in seen
+                require(
+                    not duplicate, "Repeated rejected mechanism. Paused for feedback."
+                )
+                seen.add(signature)
+                report = evaluate(obj, target)
+            except (
+                ValueError,
+                KeyError,
+                TypeError,
+                IndexError,
+                ArithmeticError,
+                np.linalg.LinAlgError,
+            ) as exc:
+                row.update(stage="rejected", error=str(exc)[:480])
+            else:
+                (root / "motion.json").write_text(json_text(report), encoding="utf8")
+                row.update(stage=report["stage"], metrics=report["metrics"])
+            log.write(json_text(row) + "\n")
+            log.flush()
+            if duplicate or row["stage"] != "rejected":
+                break
+            messages.extend(
+                [
+                    dict(role="assistant", content=raw),
+                    dict(
+                        role="user",
+                        content="Solver rejection: "
+                        + row["error"]
+                        + ". Revise the complete mechanism and retain the original requirements.",
+                    ),
+                ]
+            )
+    return row
+
+
+if __name__ == "__main__":
+    from agent_loop import LocalCADOrchestrator
+
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("brief")
+    cli.add_argument("target", type=json.loads)
+    cli.add_argument("out", type=Path)
+    args = cli.parse_args()
+    r = run_joint_brief(LocalCADOrchestrator(), args.brief, args.target, args.out)
+    print(
+        json_text(
+            {
+                k: v
+                for k, v in r.items()
+                if k in ("stage", "attempt", "metrics", "error")
+            }
+        )
+    )
+    raise SystemExit(int(r["stage"] == "rejected"))

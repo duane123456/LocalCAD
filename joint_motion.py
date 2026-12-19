@@ -96,7 +96,10 @@ def graph(obj):
             and spec[1] in ("X", "Y", "R"),
             "Check drive and output IDs and axes",
         )
-    require(0 < abs(number(drive[2])) <= 720, "Invalid drive range")
+    require(
+        0 < abs(number(drive[2])) <= 720,
+        "Drive sweep must be nonzero, at most 720 in magnitude. Specify total change from rest.",
+    )
     rows = obj.get("joints")
     require(isinstance(rows, list) and 1 <= len(rows) <= 64, "Expected 1 to 64 joints")
     centres = {}
@@ -258,6 +261,15 @@ def trace(g, mode=None, steps=180, scale=1.0, pitch=None):
     require(
         direction == "R" or out in anchors or out in g["guides"],
         "Define an output tip for displacement",
+    )
+    connected = {"G"}
+    for _ in ids:
+        for _, a, b, *_ in links:
+            if a in connected or b in connected:
+                connected.update((a, b))
+    require(
+        len(connected) == len(ids),
+        f"Mode {mode}: no constraint path to frame for {sorted(set(ids) - connected)}",
     )
     N = 3 * len(ids)
     unit = np.eye(N)

@@ -128,3 +128,17 @@ A fresh local Qwen topology for 28 mm vertical travel passed on the first propos
 ## Training export correction
 
 An earlier trial export of a verified topology run paired compiled plate dimensions with a plate prompt. That was the solver's output. Replaying the local 26 mm proposal reproduced the original CAD input and recovered the exact topology answer for training. The correction changes no CAD score and involved no training. Synthetic regressions also cover recovery of a failed topology followed by a successful one and rejection of a swapped topology.
+
+## Five fresh mixed-joint retries
+
+The local Qwen adapter received five previous failures in separate empty conversations. It chose the moving bodies, contacts, drive and output. DEX could expand repeated members, size tooth counts for requested modes and rescale for travel. The first interface used deterministic decoding, up to four proposals per brief, and solver feedback only. No previous proposals were provided at the start.
+
+| Motion | Attempts | Distinct proposals | Observed failure |
+| --- | ---: | ---: | --- |
+| Rack steering | 4 | 1 | Zero input travel and no rack contact |
+| Two selectable speeds | 4 | 1 | Zero input travel, coincident shaft centres and independent gear pairs |
+| Level lift | 4 | 1 | Zero input travel and no shared crossing pivot |
+| Toggle clamp | 4 | 3 | Final chain lacked a frame connection and had five uncontrolled freedoms with the input held |
+| Variable opening | 4 | 2 | Explicit members plus a repeated pattern exceeded the body limit. The reserved frame ID was also reused |
+
+**0/5 passed sampled kinematics.** Zero travel appeared in 18/20 proposals and was the first rejection for 13. No proposal reached native CAD. This batch measures an interface failure as well as model errors. It does not measure meshing quality, buildability or physical performance. Subsequent changes added nonzero sweep constraints, explicit target data, duplicate rejection and better frame diagnostics. Tested with synthetic fixtures only pending operator feedback.

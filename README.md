@@ -73,6 +73,22 @@ The [mixed-joint solver](joint_motion.py) accepts a rest sketch with a fixed fra
 
 Compound `gears` and `gearrack` include the frame pivots and guide. Consistent redundant equations are allowed. A rank deficiency with the input held reports the affected bodies. Incompatible equations, branch jumps and limit overruns reject the sampled motion. A kinematic screen cannot establish continuous clearance, tooth contact, actual selection hardware, locking force or strength. It does not issue the native planar verifier's receipt.
 
+### Local mixed-joint planner
+
+With the same loopback inference settings as the plate planner, use a fresh folder and a JSON objective. For example, in a POSIX shell run
+
+```sh
+python joint_planner.py "One rotary input with two selectable output reductions" '{"reductions":[1.5,4]}' runs/reduction
+```
+
+The first argument supplies the brief. The second is the independent numerical check. Select one output objective from `reductions` (magnitudes), `rack_mm` (end-to-end), `rise_mm` (level output), `reversal_mm` (minimum travel with an interior reversal), or `opening` (count, min_mm, max_mm). Optional `input_deg` fixes the magnitude of rotation. Optional `crossed` checks for crossed links moving about a common pivot. An empty object screens for nonzero motion only. No text parser establishes that these checks cover a brief.
+
+The planner can request `["speeds",A,B,count]` between pivoted shafts and leave tooth counts to the ratio solver. `["pattern",A,count]` repeats one pivoted member and its pin, slot and tip data around the origin. Both preserve the original proposal separately. The planner can resize free sketches for measured travel. Its decoder requests nonzero whole-unit sweeps unless a rotation magnitude is supplied. The solver accepts fractional values independently and rejects zero even if a server ignores schema bounds.
+
+Each brief gets up to four attempts. Repeating an identical rejected proposal stops retries early. Inspect `joint_attempts.jsonl` locally. Only a passing numerical screen writes `motion.json`. An output reversal is insufficient evidence of a mechanical lock. Tip radii cannot establish a clear aperture. No mixed-joint result counts as a native build, physics pass or verified training example.
+
+The existing [inter-pose regression suite](test_interpose_collision.py) covers the plate and pin screen. The mixed solver has no equivalent continuous clearance guarantee.
+
 ## Local design and repair
 
 Use a local OpenAI-compatible server with a model or adapter alias that supports JSON Schema. Set `LOCALCAD_LLM_BASE_URL` to its loopback origin or v1 URL, `LOCALCAD_LLM_MODEL` to the served alias and `LOCALCAD_LLM_API_KEY` if required. Defaults are loopback port 8080, alias `qwen-cad-lora` and key `local`. The server loads the adapter. DEX does not download weights or start training.

@@ -155,8 +155,9 @@ class LocalCADOrchestrator:
         self.key = api_key or os.getenv("LOCALCAD_LLM_API_KEY", "local")
         self.worker_url = os.getenv("LOCALCAD_WORKER_URL") if worker_url is None else worker_url
 
-    def generate(self, messages):
-        schema = design_schema()
+    def generate(self, messages, *, schema=None):
+        if schema is None:
+            schema = design_schema()
         if self.topology:
             from linkage_solver import TOPOLOGY_SCHEMA
 
