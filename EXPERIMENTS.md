@@ -146,3 +146,19 @@ The local Qwen adapter received five previous failures in separate empty convers
 ## Spatial solver controls
 
 Synthetic fixtures only. A two-ball link drove an inclined slider. Independent line–sphere intersection checked all 73 uniform poses. A coarsely measured stroke could miss the target at higher resolution. After local extrema refinement, adjusting one crank point to target 16 mm gave 15.99986 mm in the fitted trace and 15.99976 mm on an independent 721-pose resampling, with 12.79981 mm of vertical travel. A second control compared a universal joint at 32 degrees of shaft inclination against its analytic velocity-phase relationship. These are numerical checks of known mechanisms, separate from Qwen trials.
+
+## Mixed-joint retry with unrelated examples
+
+The same local adapter received all five original briefs from blank conversations. Every request included the same three generic syntax demonstrations. The new interface also supplied explicit targets, restricted the drive sweep, varied retry temperature and stopped on identical rejected proposals. Their individual effects cannot be isolated.
+
+| Brief | Proposals | Final blocking issue |
+| --- | ---: | --- |
+| Rack steering | 2 | Combined rack contact duplicated explicit frame supports |
+| Two speeds | 2 | Two selectable-group rows confused mode counts with ratios |
+| Level lift | 4 | Platform guide and coincident linkage constraints failed closure |
+| Toggle clamp | 2 | Aligned pivots left a singular start |
+| Variable opening | 4 | No feasible sweep. A blade tip rotated at a fixed radius |
+
+Zero drive commands fell from 18/20 to 0/14. Sampled success stayed at **0/5**. There was no native build. Three runs stopped after a duplicate, two exhausted four proposals. The blade sweep search and common module search have synthetic positive tests only.
+
+An isolated local Qwen review identified duplicated supports. It also misstated previous drive counts and suggested adding an existing pivot. A structured review of the second batch returned one finding with valid references and four with invalid attempt or joint references. The single traceable finding still requires independent testing. No reviewer suggestion was treated as a verified correction.

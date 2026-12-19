@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from joint_audit import audit_failures, row_diagnostics
 from joint_motion import graph, number, require, rotation, trace
 from transmission_solver import tooth_pairs
 
@@ -516,6 +517,7 @@ def run_joint_brief(client, brief, target, root, attempts=4, before_request=None
                 temperature=temperature,
             )
             duplicate = False
+            obj = None
             try:
                 require(finish == "stop", "Incomplete reply")
                 obj = json.loads(raw)
@@ -535,6 +537,7 @@ def run_joint_brief(client, brief, target, root, attempts=4, before_request=None
                 np.linalg.LinAlgError,
             ) as exc:
                 row.update(stage="rejected", error=str(exc)[:480])
+                row["diagnostics"] = row_diagnostics(obj, target, row["error"])
             else:
                 (root / "motion.json").write_text(json_text(report), encoding="utf8")
                 row.update(stage=report["stage"], metrics=report["metrics"])
@@ -548,7 +551,12 @@ def run_joint_brief(client, brief, target, root, attempts=4, before_request=None
                     dict(
                         role="user",
                         content="Solver rejection: "
-                        + row["error"]
+                        + json_text(
+                            dict(
+                                error=row["error"],
+                                zero_based_joint_diagnostics=row["diagnostics"],
+                            )
+                        )
                         + ". Revise the complete mechanism and retain the original requirements.",
                     ),
                 ]
@@ -563,8 +571,12 @@ if __name__ == "__main__":
     cli.add_argument("brief")
     cli.add_argument("target", type=json.loads)
     cli.add_argument("out", type=Path)
+    cli.add_argument("--skip-audit", action="store_true")
     args = cli.parse_args()
-    r = run_joint_brief(LocalCADOrchestrator(), args.brief, args.target, args.out)
+    client = LocalCADOrchestrator()
+    r = run_joint_brief(client, args.brief, args.target, args.out)
+    if r["stage"] == "rejected" and not args.skip_audit:
+        audit_failures(client, [args.out], args.out / "failure-review.json")
     print(
         json_text(
             {

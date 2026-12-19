@@ -101,6 +101,12 @@ Each brief gets up to four attempts. Repeating an identical rejected proposal st
 
 The existing [inter-pose regression suite](test_interpose_collision.py) covers the plate and pin screen. The mixed solver has no equivalent continuous clearance guarantee.
 
+### Reviewing failed proposals
+
+The mixed-joint CLI writes `failure-review.json` after a failed brief. For several briefs, use `--skip-audit` on individual runs and then `python joint_audit.py runs/first runs/second --out batch-review.json`. The reviewer uses one separate local request for the failed journals. The same report path reuses the saved review. Keep the output private.
+
+DEX provides zero-based joint indices for specific conflicts. The reviewer suggests hypotheses and tests. DEX checks attempt numbers and row references against the final proposals, flags missing or invalid citations and leaves all prose unverified. Reproduce a claim against the recorded failure before adopting any change. Reviews do not authorize a retry, alter a score or enter the training export.
+
 ## Local design and repair
 
 Use a local OpenAI-compatible server with a model or adapter alias that supports JSON Schema. Set `LOCALCAD_LLM_BASE_URL` to its loopback origin or v1 URL, `LOCALCAD_LLM_MODEL` to the served alias and `LOCALCAD_LLM_API_KEY` if required. Defaults are loopback port 8080, alias `qwen-cad-lora` and key `local`. The server loads the adapter. DEX does not download weights or start training.
