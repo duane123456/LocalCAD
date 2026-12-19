@@ -92,3 +92,21 @@ Run `python -m unittest discover -v` with the root requirements. The portable te
 The public code is a portable extraction. Private launchers, source documents, prompts, model files, hardware identifiers and raw logs are excluded. The archived run cannot be reproduced byte for byte from this repository. The portable geometry and evidence functions were checked against all 62 local training records. The extracted training wrapper has not been used to repeat the GPU run.
 
 See [credits and source boundaries](CREDITS.md).
+
+## Transmission and linkage follow-up · 19 December 2026
+
+We compared three saved adapters on the same 63 requests, one response per request. The reference is the 62-example continuation above. Each new round continued from the preceding adapter. The table counts strict passes before any extra guide adjustment.
+
+| Check | Reference | Round 1 | Round 2 |
+| --- | ---: | ---: | ---: |
+| Serial transmission equations | 0/29 | 1/29 | 5/29 |
+| Branched transmission equations | 0/12 | 1/12 | 3/12 |
+| Single-axis CAD assemblies | 12/16 | 10/16 | 16/16 |
+| Guided linkages, including the original crank | 0/5 | 0/5 | 0/5 |
+| Partial winch test | 0/1 | 0/1 | 0/1 |
+
+Round 1 used 36 independently checked transmission examples and eight rotary replays. Round 2 used 16 checked linkage examples and 16 replays. Twelve linkage examples were variants of one earlier crank. The other four came from Qwen proposals with adjusted guide heights. Two of those four needed a separate cycle counter that handled a mid-stroke start. The primary test checks stayed fixed.
+
+The serial probe drew on [Fan et al., MATE-CAD](https://arxiv.org/abs/2612.24648). Both transmission groups check numerical motion relationships only. Six family names and joint metadata from [Sandflow’s sand3d-automate](https://huggingface.co/datasets/Sandflow/sand3d-automate/tree/83cb3d4c063b4805bc17b892a3b0410a233dc116), derived from [Jones et al., AutoMate](https://doi.org/10.5061/dryad.2547d7wvw), informed task selection. No source programs were used as training targets. See [credits and source boundaries](CREDITS.md).
+
+Round 2 recovered all four earlier rotary failures and retained all 12 prior passes. It still gave the wrong stage count on 19 serial cases and a wrong direction or ratio on nine branched cases. The rotary and serial tests were reused, so these results need confirmation on fresh requests. The original crank was a regression case. Three final linkage proposals disagreed with the required travel and two joint loops failed to close. A separate guide adjustment recovered one reference linkage and none for either new adapter. All three winch proposals failed the upright-height constraint. Even a pass would cover only part of the winch design.
