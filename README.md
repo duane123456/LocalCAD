@@ -56,6 +56,14 @@ Replace 30 with the required travel in millimetres for a single guided output. O
 
 A successful run writes `verified-motion.json` after reopening the CAD document, checking all pairs every 2°, measuring STEP pivots and guide faces, and comparing 61 CAD poses with two PyChrono simulations. The default rigid-body test assumes 2700 kg/m³, 30 rpm and 20 N·s/m viscous resistance. It uses ideal joints. It cannot establish continuous collision clearance, friction, strength, retention or safe operation.
 
+## Spatial motion
+
+[spatial_motion.py](spatial_motion.py) is an independent NumPy solver for three-dimensional closed loops. Try `python -m unittest -v test_spatial_motion` or `python spatial_motion.py sketch.json motion-3d.json --closed` for a complete return cycle. The [synthetic tests](test_spatial_motion.py) include an inclined slider with two spherical ends and a Cardan joint.
+
+Use `spatial_schema()` for the named JSON contract. The fixed body is `G`. All positions and axes share the initial world frame. Revolute, prismatic, cylindrical and planar joints use an axis (the normal for planar contact). A spherical joint needs just a point. A universal joint needs perpendicular axes on parent and child. Select a revolute or prismatic input by zero-based joint number. Track a material point projected onto a fixed measurement axis.
+
+`solve_spatial` returns relative 4×4 transforms, output positions and sample displacements. A link supported only by two ball joints has free roll. Its off-axis measurements are rejected. Other uncontrolled motion or singularity fails the solve. `fit_stroke` brackets one expressly adjustable joint position along a specified line, leaving all other positions fixed. It resamples near measured extrema. A sampled pass cannot establish continuous clearance, arbitrary orientation of a free-rolling rod, strength, or native CAD verification. The planar planner remains separate.
+
 ## Mixed planar joints
 
 The [mixed-joint solver](joint_motion.py) accepts a rest sketch with a fixed frame `G`. See [executable examples](test_joint_motion.py). Call `graph(proposal)`, then `trace(g, mode=mode)` for **every** entry in `g["modes"]`. The default is 181 samples per commanded interval. Poses are per-body XY translations and rotations in degrees relative to the original world sketch.

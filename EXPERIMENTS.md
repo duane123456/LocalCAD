@@ -142,3 +142,7 @@ The local Qwen adapter received five previous failures in separate empty convers
 | Variable opening | 4 | 2 | Explicit members plus a repeated pattern exceeded the body limit. The reserved frame ID was also reused |
 
 **0/5 passed sampled kinematics.** Zero travel appeared in 18/20 proposals and was the first rejection for 13. No proposal reached native CAD. This batch measures an interface failure as well as model errors. It does not measure meshing quality, buildability or physical performance. Subsequent changes added nonzero sweep constraints, explicit target data, duplicate rejection and better frame diagnostics. Tested with synthetic fixtures only pending operator feedback.
+
+## Spatial solver controls
+
+Synthetic fixtures only. A two-ball link drove an inclined slider. Independent line–sphere intersection checked all 73 uniform poses. A coarsely measured stroke could miss the target at higher resolution. After local extrema refinement, adjusting one crank point to target 16 mm gave 15.99986 mm in the fitted trace and 15.99976 mm on an independent 721-pose resampling, with 12.79981 mm of vertical travel. A second control compared a universal joint at 32 degrees of shaft inclination against its analytic velocity-phase relationship. These are numerical checks of known mechanisms, separate from Qwen trials.
