@@ -26,11 +26,11 @@ Choose joint rows:
 [slot,A,B,x,y,angle] pin on A runs in a slot on B through (x,y) along angle from X. Add signed low,high travel bounds when fixed. Distinct from a slide: relative rotation is free.
 [tip,A,x,y] tracked material point; otherwise first pivot. For an opening give each blade role blade and a tip on its inner edge. Opening centre is (0,0).
 [pattern,A,count] copy A, its joints and tip in a circular pattern about origin. Count includes A. Other endpoints shared, do not list copies.
-[gearrack,wheel,bar,x,y,teeth,+Y/-Y/+X/-X] includes frame pivot and tangent linear guide. Side is contact position relative to wheel. No extra pins or slides. Pitch fitted to travel.
-[gears,A,B,x1,y1,x2,y2,teethA,teethB] includes both frame pivots and external mesh.
-[mesh,A,B,teethA,teethB] only gear relation between already pivoted shafts.
-[speeds,A,B,count] switchable external gear pairs on two already pivoted shafts, sizes from reduction targets. No other mesh required between them.
-Use joint types only where needed. Do not duplicate frame constraints. No fabricated or inferred loads."""
+Support and contact are separate. Declare each support once. Every shaft needs its own pin to G at a distinct centre. Every guided member needs a slide. Add only the contacts required:
+[rack,wheel,bar,teeth,side] tangent contact on +Y/-Y for X motion or +X/-X for Y motion.
+[mesh,A,B,teethA,teethB] one external gear mesh.
+[select,A,B] one selectable transmission between two shafts covering ALL requested ratios. Tooth sizing and mode count are automatic.
+Use the fewest moving bodies needed. The fixed frame alone cannot transmit motion. Start away from collinear pivots. DEX can reposition free pivots without changing connections."""
 
 
 def worked_examples():
@@ -40,7 +40,11 @@ def worked_examples():
             "Coupled rollers",
             dict(
                 bodies=[["P", "feed"], ["Q", "idler"]],
-                joints=[["gears", "P", "Q", 0, 0, 45, 0, 30, 30]],
+                joints=[
+                    ["pin", "G", "P", 0, 0],
+                    ["pin", "G", "Q", 45, 0],
+                    ["mesh", "P", "Q", 30, 30],
+                ],
                 drive=["P", "R", 90],
                 output=["Q", "R"],
             ),
@@ -189,10 +193,14 @@ def joint_schema(target=None):
         ("slot", name, n, n, n, n, n),
         ("tip", n, n),
         ("pattern", i),
-        ("gearrack", name, n, n, i, enum("+X", "-X", "+Y", "-Y")),
-        ("gears", name, n, n, n, n, i, i),
+        (
+            "rack",
+            name,
+            dict(type="integer", minimum=6, maximum=240),
+            enum("+X", "-X", "+Y", "-Y"),
+        ),
         ("mesh", name, i, i),
-        ("speeds", name, i),
+        ("select", name),
     ]
     choices = [row(enum(kind), name, *params) for kind, *params in rules]
     # Numerical solver accepts fractions. Limit free model commands to signed
@@ -262,6 +270,9 @@ def compile_proposal(obj, target):
                     q[5] = number(q[5]) + angle
                 rows.append(q)
     for k, row in enumerate(rows):
+        if row[0] == "select":
+            require(len(row) == 3, "Use just two endpoints for select")
+            row = ["speeds", *row[1:], len(target.get("reductions", []))]
         if row[0] != "speeds":
             continue
         _, a, b, count = row
@@ -354,6 +365,97 @@ def validate_target(target):
         )
 
 
+def check_connections(g):
+    """Ground is a support, not a path that transmits motion between shafts."""
+    for mode in g["modes"]:
+        active = [
+            r for r in g["links"] if r[0] != "mesh" or len(r) == 5 or r[5] == mode
+        ]
+        moving = {g["drive"][0]}
+        for _ in g["names"]:
+            for _, a, b, *_ in active:
+                if "G" not in (a, b) and (a in moving or b in moving):
+                    moving.update((a, b))
+        missing = sorted(set(g["names"]) - moving - {"G"})
+        require(
+            not missing,
+            f"Mode {mode}: no moving connection to drive for {missing}. Frame supports do not transmit motion.",
+        )
+        if any("G" in row[1:3] for row in active):
+            equations = sum(2 if row[0] in ("pin", "slide") else 1 for row in active)
+            shortage = 3 * len(moving) - equations - 1
+            require(
+                shortage <= 0,
+                f"Mode {mode} missing at least {shortage} independent constraints with drive held. Check free members.",
+            )
+
+
+def search_free_layout(proposal, target, steps=180):
+    """Try bounded changes to individual free pin locations only. Replay the winner."""
+    try:
+        report = evaluate(proposal, target, steps)
+        report["placement"] = dict(trials=1, changes=[])
+        return report
+    except ValueError as exc:
+        reason = str(exc)
+    require(
+        "singular" in reason
+        or "cannot close" in reason
+        or "Tip must reverse" in reason,
+        reason,
+    )
+    # No relayout of stock, tooth pairs, specified slot limits or repetitive patterns.
+    joints = proposal["joints"]
+    require(
+        all(
+            r[0] in ("pin", "rocker", "slide", "tip", "slot")
+            and not (r[0] == "slot" and len(r) > 6)
+            for r in joints
+        ),
+        reason,
+    )
+    candidates = [
+        i for i, r in enumerate(joints) if r[0] == "pin" and "G" not in r[1:3]
+    ]
+    require(bool(candidates), reason)
+    coords = np.array(
+        [r[3:5] for r in joints if r[0] in ("pin", "rocker", "slot")], dtype=float
+    )
+    size = float(max(np.ptp(coords, axis=0)))
+    require(size > 0, reason)
+    # Explore offsets normal to the longest sketch direction first.
+    order = np.argsort(np.ptp(coords, axis=0))
+    trials = 1
+    for fraction in (0.18, -0.18, 0.38, -0.38, 0.65, -0.65):
+        for i in candidates:
+            for axis in order:
+                trial = deepcopy(proposal)
+                row = trial["joints"][i]
+                row[3 + int(axis)] += size * fraction
+                trials += 1
+                try:
+                    evaluate(trial, target, min(steps, 36))
+                    report = evaluate(trial, target, steps)
+                except (ValueError, np.linalg.LinAlgError):
+                    if trials >= 49:
+                        raise ValueError(
+                            reason + " Free pin search exhausted."
+                        ) from None
+                    continue
+                report["placement"] = dict(
+                    trials=trials,
+                    changes=[
+                        dict(
+                            joint_row=i,
+                            original_xy=joints[i][3:5],
+                            adjusted_xy=row[3:5],
+                        )
+                    ],
+                )
+                return report
+    raise ValueError(reason + " Free pin search exhausted.")
+
+
 def evaluate(obj, target, steps=180):
     validate_target(target)
     data = compile_proposal(obj, target)
@@ -381,6 +483,7 @@ def evaluate(obj, target, steps=180):
         )
     elif len(g["modes"]) != 1:
         raise ValueError("Unrequested switchable modes")
+    check_connections(g)
     if "opening" in target and "input_deg" not in target:
         data = fit_opening(data, target["opening"], steps)
         g = graph(data)
@@ -527,7 +630,7 @@ def run_joint_brief(client, brief, target, root, attempts=4, before_request=None
                     not duplicate, "Repeated rejected mechanism. Paused for feedback."
                 )
                 seen.add(signature)
-                report = evaluate(obj, target)
+                report = search_free_layout(obj, target)
             except (
                 ValueError,
                 KeyError,

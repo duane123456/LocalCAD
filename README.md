@@ -91,7 +91,7 @@ python joint_planner.py "One rotary input with two selectable output reductions"
 
 The first argument supplies the brief. The second is the independent numerical check. Select one output objective from `reductions` (magnitudes), `rack_mm` (end-to-end), `rise_mm` (level output), `reversal_mm` (minimum travel with an interior reversal), or `opening` (count, min_mm, max_mm). Optional `input_deg` fixes the magnitude of rotation. Optional `crossed` checks for crossed links moving about a common pivot. An empty object screens for nonzero motion only. No text parser establishes that these checks cover a brief.
 
-The planner can request `["speeds",A,B,count]` between pivoted shafts and leave tooth counts to the ratio solver. `["pattern",A,count]` repeats one pivoted member and its pin, slot and tip data around the origin. Both preserve the original proposal separately. The planner can resize free sketches for measured travel. Its decoder requests nonzero whole-unit sweeps unless a rotation magnitude is supplied. The solver accepts fractional values independently and rejects zero even if a server ignores schema bounds.
+The constrained planner now declares each frame pivot and guide explicitly. It uses `["rack",wheel,bar,teeth,side]` only for contact and `["select",A,B]` to delegate the mode count and tooth pairs to the solver. Legacy compound rows and explicit mode counts remain readable by the evaluator. Each mode must transmit motion to every declared moving body without treating ground as a transmission. `["pattern",A,count]` repeats one pivoted member and its pin, slot and tip data around the origin. Both preserve the original proposal separately. The planner can resize free sketches for measured travel. Its decoder requests nonzero whole-unit sweeps unless a rotation magnitude is supplied. The solver accepts fractional values independently and rejects zero even if a server ignores schema bounds.
 
 All briefs receive the same three synthetic syntax examples from other mechanisms. Retry temperatures rise from 0 to 0.25, 0.45 and 0.6. Selectable pairs search a preferred list of common modules at the supplied spacing before falling back to individually sized pairs. Check the reported module values. Exact rack travel can imply a non-stock module.
 
@@ -100,6 +100,14 @@ For an opening with no locked input angle, the solver searches for a feasible ro
 Each brief gets up to four attempts. Repeating an identical rejected proposal stops retries early. Inspect `joint_attempts.jsonl` locally. Only a passing numerical screen writes `motion.json`. An output reversal is insufficient evidence of a mechanical lock. Tip radii cannot establish a clear aperture. No mixed-joint result counts as a native build, physics pass or verified training example.
 
 The existing [inter-pose regression suite](test_interpose_collision.py) covers the plate and pin screen. The mixed solver has no equivalent continuous clearance guarantee.
+
+The mixed planner assumes an adjustable rest sketch. When closure or reversal fails, it may move one free inter-body pin at a time, subject to a 49-layout budget. It keeps the connectivity, fixed pivots and commanded input unchanged in this search. A coarse screen cannot pass a layout by itself. The planner replays the full sample count before saving a candidate. The `placement` field records the trial count and any change. Use `evaluate` directly to disable this offset search. Travel objectives may still rescale the layout.
+
+### Static CAD previews for mixed joints
+
+With CadQuery 2.8 and NumPy installed, run `python joint_preview.py run/motion.json run/stock`. Add `--solidcraft` on Windows to import STEP into a blank document, save, reopen and re-export. Each STEP round trip checks solid count, topology validity and volumes. Inspect `preview.json` for overlap volumes at rest. A saved preview may still have clashes.
+
+The optional preview uses illustrative 4 mm stock, rounded links and traced-slot cuts. Gears and racks are pitch discs and bars. Independent layers and loose pins make the topology inspectable. The preview omits teeth, detailed guides, bearings, clutches, retention and mounting hardware. It cannot be used as fabrication geometry or evidence of native motion.
 
 ### Reviewing failed proposals
 

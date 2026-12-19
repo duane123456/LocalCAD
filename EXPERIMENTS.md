@@ -162,3 +162,9 @@ The same local adapter received all five original briefs from blank conversation
 Zero drive commands fell from 18/20 to 0/14. Sampled success stayed at **0/5**. There was no native build. Three runs stopped after a duplicate, two exhausted four proposals. The blade sweep search and common module search have synthetic positive tests only.
 
 An isolated local Qwen review identified duplicated supports. It also misstated previous drive counts and suggested adding an existing pivot. A structured review of the second batch returned one finding with valid references and four with invalid attempt or joint references. The single traceable finding still requires independent testing. No reviewer suggestion was treated as a verified correction.
+
+## Feedback replay and static geometry controls
+
+Replaying the last saved inputs ruled out two suggested repairs. Removing the cited platform pins left a free motion. An extra frame pivot duplicated an existing support. On the old rack record, retaining just the compound contact passed the travel check but discarded conflicting placement information. The new planner therefore separates support and contact instead of silently dropping conflicting dimensions. A saved singular linkage gave a sampled reversal after moving one free pin. That was a replay, not a new model success or proof of locking.
+
+Three synthetic examples outside the five evaluation briefs produced 5, 5 and 8 solids. CadQuery reopened all three STEP files. SolidCraft imported, saved, reopened and exported them, and a second STEP check confirmed counts and volumes. No positive intersection volumes were found at rest. This exercise did not test moving contact or load capacity.
