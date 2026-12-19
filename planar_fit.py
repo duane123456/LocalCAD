@@ -97,6 +97,20 @@ def _assemble(design,face_gap=.5,minimum_gap=.2):
                 turns.append(dict(body=k,obstacle=obstacle,outer_radius=radial_span(body,p)[1],clearance=gap))
                 if gap<minimum_gap-1e-7:
                     errors.append(f'{k} swept radius {radial_span(body,p)[1]:.3f} mm, obstacle begins at radius {radial_span(obstacle,p)[0]:.3f} mm. Need {minimum_gap} mm clearance to {obstacle}')
+    # A fixed-axis plate sweeps an exact annulus. Only potential contacts
+    # require intermediate poses to localize the fault.
+    from layout_check import rotating_bounds
+    reports=[]
+    for n in sorted({0,*design.get('full_turns',[])}):
+        _,_,k,_,x,y,*_=links[n]
+        for i,box in enumerate(boxes[ground]):
+            if min(box[5],boxes[k][0][5])<=max(box[2],boxes[k][0][2]):
+                continue
+            if swept_gap(boxes[k][0],box,[x,y,0]) >= minimum_gap:
+                continue
+            pair={k:boxes[k][0],ground+'#'+str(i):box}
+            reports.append(rotating_bounds(pair,{k},[x,y],range(0,361,2),minimum_gap))
+    plan['adaptive']=reports
     plan.update(guides=ways,sweep_bounds=turns,clearance_errors=errors,stock=boxes)
     return plan
 

@@ -65,3 +65,33 @@ def probe(folder,src,sweep,tag,*,return_trip=False):
     result=read(report)
     if len(result)!=len(cmds):return {'error':'Incomplete joint drive output.'}
     return assess(result)
+
+
+def repair_feedback(stage, errors, **evidence):
+    """Only send bounded measurements and controlled error text to the planner."""
+    import re
+    def clean(text):
+        text = str(text)
+        if any(s in text for s in ("Traceback", 'File "', "subprocess.", "://", "\\")):
+            return "Worker diagnostic withheld. Inspect the local job."
+        text = re.sub(r"(?<!\w)/[^\s]+/[^\s]*", "[local file]", text)
+        return " ".join(text.split())[:420]
+    return dict(stage=stage, errors=[clean(x) for x in errors[:8]],
+                measurements=evidence, units={"length": "mm", "angle": "deg"},
+                instruction="Correct the reported faults. Preserve the brief. Return the complete design.")
+
+
+def worker_feedback(folder, stderr=""):
+    """Prefer measured faults over a process exit line."""
+    for name, fields in (("interpose", ("violations",)), ("pivot-report", ("errors",)), ("sweep", ("stopped_at", "stopped_by", "touching_at_start")),
+                         ("proposal", ("clearance_errors",))):
+        try:
+            doc = read(folder / (name + ".json"))
+            data = {k: str(doc[k])[:300] for k in fields if doc.get(k) or
+                    (k == "stopped_at" and doc.get(k) is not None)}
+            if data:
+                return repair_feedback("tier2", ["Native verification failed"], **data)
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+    messages = [s[12:] for s in stderr.splitlines() if s.startswith("ValueError: ")]
+    return repair_feedback("tier2", messages[-1:] or ["Worker did not produce verified motion"])

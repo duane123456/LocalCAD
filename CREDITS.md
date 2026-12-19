@@ -24,3 +24,9 @@ Duane set the design goals and reviewed failures. OpenAI Codex wrote the project
 | [CADBuildr contributors](https://github.com/cadbuildr/cadbuildr-ai-plugin/tree/c4390aafe48e1554c0d0eaf8f77aee7c4ae00889) and [munikor, FreeCAD LoRA work](https://github.com/munikor/qwen4-freecad-lora/tree/main/training) | Background on reusable assemblies and learning from errors. No plugin code, training answers or managed export service included. |
 
 The [repository licence](LICENSE) covers DEX's own contributions. External projects, model weights, supplier assets and datasets have their own terms. A source link credits work and does not grant redistribution rights. This snapshot includes no upstream training corpora, model or adapter weights, private designs or review transcripts.
+
+## Additional design reviews
+
+The project owner provided suggestions from Google Gemini on the structured planner, HTTP worker, interval collision checks, dataset extraction and rotary failure analysis. A separate Anthropic Claude review suggested prioritizing mechanism topology, free dimensions and editable constraints. These were design inputs. The implementation and synthetic tests in this repository were written for DEX by OpenAI Codex.
+
+[Onshape mate relations](https://cad.onshape.com/help/Content/Assembly/relations.htm) and the [FeatureScript MCP workflow](https://www.onshape.com/en/features/featurescript-mcp) informed the distinction between specifying relationships and executing geometry. No Onshape source, service or account is required.

@@ -109,7 +109,29 @@ def layout_design(u,bodies):
         d.update(axis=vec(u['axis']),pivot=local(u['pivot']),travel=num(u['travel']))
     return d
 
-def inspect(units,limit=None):
+def rotating_bounds(bounds, moving, pivot, angles, gap=0., min_step_deg=.125):
+    """Check a rigid rotating group against static stock, in the same frame as move()."""
+    from motion_trace import adaptive_sweep, planar_rotation
+    fixed = set(bounds) - set(moving)
+    radii = {}
+    for k, v in bounds.items():
+        if k in fixed:
+            radii[k] = 0.
+        elif len(v) == 5:
+            radii[k] = math.dist(v[:2], pivot[:2])
+        else:
+            radii[k] = max(math.dist((x, y), pivot[:2])
+                           for x in (v[0],v[3]) for y in (v[1],v[4]))
+    def poses(t):
+        turn = planar_rotation(t, pivot)
+        return {k: np.eye(4) if k in fixed else turn for k in bounds}
+    return adaptive_sweep(bounds, poses, angles, gap=gap, radii=radii,
+                          pairs=itertools.product(sorted(moving), sorted(fixed)),
+                          min_step_deg=min_step_deg)
+
+
+def inspect(units,limit=None,*,min_step_deg=.125):
+    adaptive=[]
     points={};ops={};errors=[];notes=[];prior={};by_id={}
     for u in units:
         k=u['id'];by_id[k]=u
@@ -156,6 +178,25 @@ def inspect(units,limit=None):
         moving={u['id']}
         for c in units:
             if c.get('mate') in moving and c['kind']!='seat':moving.add(c['id'])
+        # Only intact primitives here. A bounding box across a bore is not solid.
+        if (u['kind']=='revolute' and np.allclose(u['axis'], [0,0,1])
+                and 0 < u['travel'] <= 360):
+            simple={}
+            for name, rows in ops.items():
+                if not isinstance(rows,list) or len(rows)!=1:
+                    continue
+                _,shape,x,y,z,a,b,c=rows[0]
+                if shape=='box':
+                    simple[name]=[x,y,z,x+a,y+b,z+c]
+                elif shape=='cyl' and c=='Z':
+                    simple[name]=[x,y,z,a/2,z+b]
+            active=moving.intersection(simple)
+            if active and set(simple)-active:
+                grid=np.linspace(0,u['travel'],1+math.ceil(u['travel']/2))
+                report=rotating_bounds(simple,active,u['pivot'],grid,
+                    max(0.,u.get('gap_mm',0.)),min_step_deg)
+                adaptive.append(report)
+                errors.extend(str(f) for f in report['violations'])
         seen=set()
         for t in np.linspace(0,u['travel'],13)[1:]:
             forward,back=move(u,t)
@@ -178,4 +219,4 @@ def inspect(units,limit=None):
                     if (ops[j] and distance(a,ops[j]).min()<-.005) or (ops[i] and distance(back(b),ops[i]).min()<-.005):
                         unit='deg' if u['kind']=='revolute' else 'mm'
                         errors.append(f'{i}/{j} interference during {u["id"]} travel at {t:g} {unit}');seen.add((i,j))
-    return dict(clear=not errors,errors=errors,notes=notes,extent=clean(extent),bounds={k:summary(p) for k,p in points.items()},scope='Sampled layout screen. Exact CAD and motion checks still required.')
+    return dict(clear=not errors,errors=errors,notes=notes,adaptive=adaptive,extent=clean(extent),bounds={k:summary(p) for k,p in points.items()},scope='Sampled layout screen. Exact CAD and motion checks still required.')

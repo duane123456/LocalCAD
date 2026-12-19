@@ -40,7 +40,9 @@ def resolve(raw,stock,radial=.6,axial=1.,preferred_height=None,upright_height=No
         rounds.append([key,'rotating',[[first,split,outer,journal+2*radial],[split,x,outer,dia]]])
         coupling=dict(id=key,journal_start=first,journal_end=end,journal_diameter=journal,engagement_mm=end-first,shaft_engagement_mm=grip,tip_gap_mm=split-tip)
     chain=deepcopy(raw['chain'])
-    require(0<len(chain)<=12,'Select 1 to 12 stations including spaces')
+    require(isinstance(chain,list) and 0<len(chain)<=48 and all(isinstance(r,list) and r for r in chain),
+            'Use up to 48 station and gap records')
+    require(sum(r[0]!='space' for r in chain)<=12,'Select at most 12 physical stations')
     spans=[];gap=0;fixed=False
     for row in chain:
         kind=row[0]

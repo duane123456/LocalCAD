@@ -6,7 +6,7 @@ DEX checks whether parts fit together and move as intended. This repository cont
 
 **Built by [OpenAI Codex](https://github.com/codex) under the direction of [@duane123456](https://github.com/duane123456).** Codex wrote the geometry and motion verification software in this edition, built the test suite and ran the CAD comparisons. Duane defined the design goals, reviewed the results and identified mechanical problems that shaped the checks. Qwen generated the design proposals locally.
 
-This is a standalone development snapshot of the geometry and verification layers. It supports testing new assembly logic without a model server, local datasets, or a desktop CAD installation. All lengths use millimetres. Angles use degrees.
+This development snapshot includes a local structured planner, an optional Windows worker and portable geometry and verification layers. It supports testing new assembly logic without a model server, local datasets, or a desktop CAD installation. All lengths use millimetres. Angles use degrees.
 
 ## New experiment · single-axis rotary assemblies
 
@@ -56,9 +56,47 @@ Replace 30 with the required travel in millimetres for a single guided output. O
 
 A successful run writes `verified-motion.json` after reopening the CAD document, checking all pairs every 2°, measuring STEP pivots and guide faces, and comparing 61 CAD poses with two PyChrono simulations. The default rigid-body test assumes 2700 kg/m³, 30 rpm and 20 N·s/m viscous resistance. It uses ideal joints. It cannot establish continuous collision clearance, friction, strength, retention or safe operation.
 
+## Local design and repair
+
+Use a local OpenAI-compatible server with a model or adapter alias that supports JSON Schema. Set `LOCALCAD_LLM_BASE_URL` to its loopback origin or v1 URL, `LOCALCAD_LLM_MODEL` to the served alias and `LOCALCAD_LLM_API_KEY` if required. Defaults are loopback port 8080, alias `qwen-cad-lora` and key `local`. The server loads the adapter. DEX does not download weights or start training.
+
+```sh
+python agent_loop.py "One rotary input driving a guided return slide" runs/trial --stroke 24 --max-retries 2 --skip-solidcraft
+python agent_loop.py "Single guided carriage driven by a continuous rotation" runs/graph --stroke 24 --topology
+```
+
+Use a fresh output directory per brief. A draft plus up to four repairs is the default. The first command runs the portable screen. The second asks for named pivots, a driver and one guide, then searches free pivot spacing, checks loop closure, sets the travel and runs the native verifier. Use topology mode only when the stroke is the only locked dimension. It may change all sketch coordinates. For fixed layouts use the plate schema and leave locked bodies out of `free_guides`. The adapter must support the selected interface.
+
+Each attempt in `trajectory.jsonl` records the original reply, candidate, diagnostics, verification stage and any receipt. Screened designs still need native verification. Logs may contain sensitive briefs and geometry. Keep them local.
+
+## Optional Windows worker
+
+On the Windows computer configure the existing CAD and Chrono interpreters, `LOCALCAD_SOLIDCRAFT_CLI` if installed outside the default location, and a writable `LOCALCAD_WORKER_WORKSPACES`. Run `python cad_worker_server.py`. It defaults to loopback port 8765 and one concurrent native job. The worker reports executable availability via `GET /health`. Dependency imports are checked by running an actual job.
+
+Set `LOCALCAD_WORKER_URL` on the planner to use the worker. Leave it unset for direct execution. Set the same `LOCALCAD_WORKER_TOKEN` on both ends when using authentication. Non-loopback binding via `LOCALCAD_WORKER_HOST` requires a token. Override the port with `LOCALCAD_WORKER_PORT`. Use loopback or a trusted encrypted tunnel. The development server serves plain HTTP and is unsuitable for public exposure.
+
+`POST /jobs/planar` takes a design, optional stroke and optional job_id. Poll `GET /jobs/{id}` or append `?sync=true` to the POST. Successful jobs expose only the two files in the checksummed artifact manifest via `GET /jobs/{id}/artifacts/{filename}`. Reused IDs are rejected. A client timeout does not cancel an accepted job. Files survive a restart, in-memory job status does not.
+
+## Offline evidence and diagnostics
+
+```sh
+python dataset_builder.py runs --out derived --eval-fraction 0.2
+python rotary_diagnostics.py cases.json diagnostics --minimize
+```
+
+The builder re-screens trajectories. Historical runs require a parent `job.json` with a brief, matching `design.json`, STEP and a motion receipt. SFT records carry the messages and answer fields used by `adapter_fit.encode_examples`. DPO pairs use later progress within a trajectory or a smaller verified design for the same brief. Cost uses a component count and a swept-footprint estimate. Rounding for identity never changes the verified answer. Split by the emitted `split` field before training. No training occurs here.
+
+`compute_cad_reward` returns a score, stage and diagnostics. Use explicit stroke instructions in mm. This is a mechanical verifier, not a semantic judge of arbitrary brief requirements. Unavailable native dependencies are infrastructure failures.
+
+The rotary CLI reads a JSON array. Each case may contain a DEX `proposal` and inline `stock`, `stations` with id/start/end and optional fit measurements, or a `probe` with stage kinds and independent numeric samples alongside candidate `stages`. See [test cases](test_rotary_diagnostics.py). Only supplied evidence can be checked. A numerical transfer pass says nothing about physical binding. The minimizer preserves the first stage and error code. Its output may still contain original geometry, so create a synthetic equivalent before sharing.
+
+[transmission_solver.py](transmission_solver.py) compiles an already selected serial path. The optional tooth search supports one or two rotary stages and an exact signed speed ratio. It does not verify gear strength or shared centre distance.
+
 ## Help wanted
 
-A useful first contribution would detect **a collision between sampled poses**. Build a synthetic case where a thin obstruction clears both sampled angles but intersects a moving link in between. Add a nearby case that genuinely clears. Try adaptive subdivision or a conservative swept bound and report the extra checks required.
+The planar screen now checks overlapping Z layers using oriented boxes and circular pin sections. It uses joint solutions at intermediate angles and a conservative bound on departure from each chord. An uncertain interval at the minimum step is rejected. The minimum reported clearance is the smallest evaluated sample. Matched pin bores rely on separate fit checks. Arbitrary cut solids, nonplanar motion, flexible bodies and loaded contact remain outside this screen.
+
+Useful contributions include additional narrow-obstacle cases, independent checks on the chord bounds, physical retention evidence and tests on unfamiliar mechanisms.
 
 Fork the repo, create a branch and submit a pull request with a regression test and test output. Keep contributions generic. Leave chat logs, private designs, model weights and machine-specific paths out of commits.
 
@@ -77,7 +115,7 @@ Fork the repo, create a branch and submit a pull request with a regression test 
 | funcad_evidence.py | Check physical engagement and complete slider cycles |
 | motion_bodies.py, motion_trace.py | Recover world poses and check a planar single-input cycle |
 
-The source is extracted from the desktop research project. The planning agent, UI, history, external stock catalogue, local inference and third-party software are excluded. There is no stock catalogue lookup. The optional rotary builder requires an explicit local STEP file with a matching survey hash. The optional STEP verifier uses CadQuery 2.8.0. The optional SolidCraft bridge requires a locally installed Windows copy and a new private working directory. Neither is needed for the portable tests. The SolidWorks comparison is separate from this snapshot.
+The source is extracted from the desktop research project. The original desktop agent, UI, history, external stock catalogue, model server, weights and third-party software are excluded. There is no stock catalogue lookup. The optional rotary builder requires an explicit local STEP file with a matching survey hash. The optional STEP verifier uses CadQuery 2.8.0. The optional SolidCraft bridge requires a locally installed Windows copy and a new private working directory. Neither is needed for the portable tests. The SolidWorks comparison is separate from this snapshot.
 
 The trace validator expects relative 4×4 homogeneous transforms for each body, a fixed ground, a positive Z input and a specified linear output direction. Its sampled stroke is a lower bound when the true extrema fall between frames. See test_motion_trace.py for the input format. Passing a trace does not establish material continuity, load capacity, physical retention, or safe use.
 

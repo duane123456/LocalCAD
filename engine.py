@@ -1,7 +1,9 @@
 """Private, empty SolidCraft session. All operations use the installed native MCP server."""
 from pathlib import Path
 import subprocess as sp,sys,json,threading,time,shutil
-exe=Path(r'C:\Program Files\SolidCraft\solidcraft-cli.exe')
+import os
+exe=Path(os.getenv('LOCALCAD_SOLIDCRAFT_CLI') or shutil.which('solidcraft-cli')
+         or Path(os.getenv('ProgramFiles','C:/Program Files'))/'SolidCraft'/'solidcraft-cli.exe')
 def save(p,o):p.write_text(json.dumps(o,indent=2,ensure_ascii=False),encoding='utf8')
 def read(p):return json.loads(p.read_text(encoding='utf-8-sig'))
 class Engine:

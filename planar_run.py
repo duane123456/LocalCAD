@@ -92,6 +92,10 @@ def run(d,design,density=2700,expected_stroke=None):
     if expected_stroke is not None:
         require(len(plan['guides'])==1 and abs(plan['guides'][0]['high']-plan['guides'][0]['low']-expected_stroke)<.001,
                 'Guide stroke does not match the brief')
+    from planar_tool import _guide_samples
+    _guide_samples(plan['resolved_design'], plan)
+    save(d/'interpose.json',plan['interpose'])
+    require(plan['interpose']['clear'],str(plan['interpose']['violations'][:2]))
     build(d,plan)
     sweep(d,plan)
     sp.run([RUNTIME,'-X','utf8',ROOT/'planar_measure.py',d,str(density)],check=True,timeout=120)
@@ -111,7 +115,7 @@ def run(d,design,density=2700,expected_stroke=None):
     for g in plan['guides']:
         a,b=[r['output'][g['body']]['stroke'] for r in trials]
         require(abs(a-b)<.005,'Stroke did not converge')
-    save(d/'verified-motion.json',dict(dynamics=trials,adjustments=plan['adjustments'],
+    save(d/'verified-motion.json',dict(dynamics=trials,interpose=plan['interpose'],adjustments=plan['adjustments'],
         guides=read(d/'measured.json')['measured_guides'],sweep_samples=181,pose_checks=61))
 
 
