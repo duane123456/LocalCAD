@@ -176,6 +176,7 @@ def _events(roots):
                     root,
                     dict(
                         prompt=info["brief"],
+                        fit_profile=info.get("fit_profile"),
                         stroke=info.get("stroke_mm"),
                         candidate=read(parent / "design.json"),
                         verified_motion_path=str(receipt),
@@ -195,6 +196,11 @@ def build_dataset(roots, out_dir, eval_fraction=0.2):
     failures = Counter()
     skipped = 0
     for log, root, r in _events(roots):
+        # The current training template has no process fields. Do not lose the
+        # constraint and teach two incompatible answers for the same brief.
+        if r.get("fit_profile") is not None:
+            skipped += 1
+            continue
         brief = r.get("prompt") or r.get("brief")
         if not isinstance(brief, str) or not brief.strip() or r.get("status") == "worker_error":
             skipped += 1

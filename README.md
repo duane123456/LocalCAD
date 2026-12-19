@@ -69,6 +69,14 @@ Use a fresh output directory per brief. A draft plus up to four repairs is the d
 
 Each attempt in `trajectory.jsonl` records the original reply, candidate, diagnostics, verification stage and any receipt. Screened designs still need native verification. Logs may contain sensitive briefs and geometry. Keep them local.
 
+### Optional worst-case pin and guide fits
+
+Add `--fit-profile example_fits.json` to either planner command to try [synthetic limits](example_fits.json). Supply measured process capabilities and design limits before evaluating your own parts. No process is assumed by default.
+
+For each pin or slider, `inner_size_pm` and `outer_size_pm` are bilateral ± errors on full bore and pin diameters or full rail opening and carriage widths. `offset_max` bounds relative centre error. The worst one-sided gap differs from nominal by up to half the sum of the two size errors plus the offset. Both extremes must lie within the inclusive positive `gap_min` and `gap_max` limits in mm. The existing 0.2 mm nominal guide floor also applies.
+
+Topology mode chooses the midpoint of each feasible range. Plate mode returns unacceptable gaps for repair. The trajectory records the limits and each joint's extrema. This checks individual fits at the specified alignment. It does not propagate errors through an entire linkage, simulate play or certify a manufacturing process. The motion solver still uses ideal joints. The current dataset exporter skips process-specific runs to avoid dropping requirements.
+
 ## Optional Windows worker
 
 On the Windows computer configure the existing CAD and Chrono interpreters, `LOCALCAD_SOLIDCRAFT_CLI` if installed outside the default location, and a writable `LOCALCAD_WORKER_WORKSPACES`. Run `python cad_worker_server.py`. It defaults to loopback port 8765 and one concurrent native job. The worker reports executable availability via `GET /health`. Dependency imports are checked by running an actual job.

@@ -120,3 +120,7 @@ The other five remained unsuccessful within four attempts each. The lift was ove
 A separate same-brief check requested 26 mm travel. The plate-level interface failed clearance twice. With named connections and free pivot sizing the first proposal passed after solver placement. The two simulated strokes were 26.00025 mm and 26.00006 mm. This is one comparison with different representations, insufficient to establish a general success rate.
 
 The portable diagnostic replay reproduced the earlier serial counts of 0, 1 and 5 out of 29. The final adapter returned 19 wrong stage counts, one wrong unit, one broken path and three incorrect transfers. Supplying the correct path kinds directly to the deterministic calculator gave 29/29. This control isolates arithmetic and does not count as a model pass or a CAD build.
+
+## Local clearance trial
+
+A fresh local Qwen topology for 28 mm vertical travel passed on the first proposal after solver dimensioning. The [synthetic tolerance profile](example_fits.json) excludes the previous 0.25 mm pin and 0.30 mm guide defaults. DEX selected 0.32 mm radial and 0.40 mm per side, giving calculated local ranges of 0.18–0.46 mm and 0.17–0.63 mm respectively. STEP inspection measured all three nominal radial gaps at 0.32 mm. The two ideal-joint simulations returned strokes of 28.00027 and 28.00007 mm. This is one more crank-slider example. No parts were manufactured or tested under load.

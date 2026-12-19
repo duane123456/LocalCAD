@@ -14,6 +14,7 @@ import urllib.request
 from pathlib import Path
 
 from feedback import repair_feedback, worker_feedback
+from fit_limits import check_fits, windows
 from planar_tool import description, screen_candidate
 from schemas import design_schema, normalized
 
@@ -194,6 +195,7 @@ class LocalCADOrchestrator:
         stroke: float | None = None,
         max_retries: int = 4,
         skip_solidcraft: bool = False,
+        fit_profile: dict | None = None,
     ):
         if (
             not isinstance(brief, str)
@@ -203,6 +205,8 @@ class LocalCADOrchestrator:
             or max_retries < 0
         ):
             raise ValueError("Check brief, requested stroke and retry limit")
+        if fit_profile is not None:
+            bounds = windows(fit_profile)
         root = Path(out_dir).resolve()
         root.mkdir(parents=True, exist_ok=True)
         messages = prompt_messages(brief, stroke)
@@ -212,6 +216,10 @@ class LocalCADOrchestrator:
             if stroke is None:
                 raise ValueError("Topology mode requires a stroke")
             messages[0]["content"] = TOPOLOGY_PROMPT
+        if fit_profile is not None and not self.topology:
+            for k, (lo, hi, _) in bounds.items():
+                label = "pin radial" if k == "pin" else "slider per-side"
+                messages[0]["content"] += f" Choose {label} gap from {lo} to {hi} mm."
         with (root / "trajectory.jsonl").open("x", encoding="utf8") as log:
             for idx in range(max_retries + 1):
                 folder = Path(tempfile.mkdtemp(prefix=f"turn-{idx:02}-", dir=root))
@@ -224,7 +232,7 @@ class LocalCADOrchestrator:
                 fit_error = None
                 if self.topology and candidate is not None and finish == "stop":
                     try:
-                        candidate = dimension_linkage(candidate, stroke)
+                        candidate = dimension_linkage(candidate, stroke, fit_profile=fit_profile)
                     except (ValueError, TypeError, KeyError, IndexError, ArithmeticError) as exc:
                         fit_error = str(exc)
                         candidate = None
@@ -235,6 +243,12 @@ class LocalCADOrchestrator:
                 else:
                     stage, diag = screen_candidate(candidate, stroke, brief)
                 passed = stage == "funcad_evidence"
+                fit = None
+                if passed and fit_profile is not None:
+                    fit = check_fits(candidate, fit_profile)
+                    if not fit["passed"]:
+                        passed = False
+                        diag = repair_feedback("tolerance", fit["errors"], **diag["measurements"])
                 row = dict(
                     attempt_idx=idx,
                     prompt=brief,
@@ -248,6 +262,8 @@ class LocalCADOrchestrator:
                     verified_motion_path=None,
                     status="rejected",
                 )
+                if fit_profile is not None:
+                    row.update(fit_profile=fit_profile, fit_report=fit)
                 if passed:
                     design = normalized(candidate)
                     (folder / "design.json").write_text(json_text(design), encoding="utf8")
@@ -296,7 +312,12 @@ def main():
     cli.add_argument("--max-retries", type=int, default=4)
     cli.add_argument("--skip-solidcraft", action="store_true")
     cli.add_argument("--topology", action="store_true", help="Free pivot layout, only stroke locked")
+    cli.add_argument("--fit-profile", type=Path, help="Bilateral tolerance limits in mm (JSON)")
     args = vars(cli.parse_args())
+    path = args["fit_profile"]
+    if path is not None:
+        args["fit_profile"] = json.loads(path.read_bytes())
+        windows(args["fit_profile"])
     row = LocalCADOrchestrator(topology=args.pop("topology")).run_brief(**args)
     print(json_text({k: row[k] for k in ("attempt_idx", "status", "stage", "diagnostics")}))
     return 0 if row["status"] in ("verified", "screened") else 1

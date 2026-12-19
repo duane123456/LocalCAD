@@ -4,6 +4,7 @@ from itertools import chain
 
 import numpy as np
 
+from fit_limits import free_gaps
 from planar_fit import resolve_plates
 from planar_tool import _guide_samples
 from schemas import ID, NUM, many, topology_errors, validate_design_payload
@@ -30,7 +31,7 @@ TOPOLOGY_PROMPT = (
 )
 
 
-def dimension_linkage(intent, stroke):
+def dimension_linkage(intent, stroke, *, fit_profile=None):
     """Only for a free rest layout. Never use for a drawing with locked stations."""
     if type(stroke) not in (int, float) or not 2 <= stroke <= 600:
         raise ValueError("Provide one travel target between 2 and 600 mm")
@@ -53,11 +54,13 @@ def dimension_linkage(intent, stroke):
         raise ValueError("Driver needs its own grounded pivot and a separate slider")
     ids = list(dict.fromkeys([base, slider, driver, *chain.from_iterable(p[:2] for p in edges)]))
 
+    radial, side = free_gaps(fit_profile)
+
     def make(coords):
         design = dict(
             plates=[[k, i, 5, 7, 7] for i, k in enumerate(ids)],
-            joints=[["pin", a, b, a, x, y, 5, 0.25] for (a, b, _, _), (x, y) in zip(edges, coords)]
-            + [["slider", base, slider, axis, -1, 1, 0.3, 4]],
+            joints=[["pin", a, b, a, x, y, 5, radial] for (a, b, _, _), (x, y) in zip(edges, coords)]
+            + [["slider", base, slider, axis, -1, 1, side, 4]],
             free_guides=[slider],
             full_turns=[],
         )
